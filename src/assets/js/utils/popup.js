@@ -4,6 +4,14 @@
  */
 
 const { ipcRenderer } = require('electron');
+import { sanitizeHTML } from './html.js';
+
+// Les erreurs arrivent parfois en objet : on en tire un texte lisible.
+function toText(value) {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'object') return value.message || value.error || JSON.stringify(value);
+    return String(value);
+}
 
 export default class popup {
     constructor() {
@@ -18,9 +26,9 @@ export default class popup {
         this.popup.style.display = 'flex';
         if (info.background == false) this.popup.style.background = 'none';
         else this.popup.style.background = '#000000b3'
-        this.popupTitle.innerHTML = info.title;
+        this.popupTitle.innerHTML = sanitizeHTML(toText(info.title));
         this.popupContent.style.color = info.color ? info.color : '#e21212';
-        this.popupContent.innerHTML = info.content;
+        this.popupContent.innerHTML = sanitizeHTML(toText(info.content));
 
         if (info.options) this.popupOptions.style.display = 'flex';
 

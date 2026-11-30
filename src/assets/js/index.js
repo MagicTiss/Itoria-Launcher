@@ -7,6 +7,7 @@ const { ipcRenderer, shell } = require('electron');
 const pkg = require('../package.json');
 const os = require('os');
 import { config, database } from './utils.js';
+import { sanitizeHTML } from './utils/html.js';
 const nodeFetch = require("node-fetch");
 
 
@@ -139,7 +140,7 @@ class Splash {
     }
 
     setStatus(text) {
-        this.message.innerHTML = text;
+        this.message.innerHTML = sanitizeHTML(text);
     }
 
     toggleProgress() {

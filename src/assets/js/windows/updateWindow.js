@@ -7,6 +7,7 @@
 const { app, BrowserWindow, Menu } = require("electron");
 const path = require("path");
 const os = require("os");
+const { protectWindow } = require("./protection.js");
 let dev = process.env.DEV_TOOL === 'open';
 let updateWindow = undefined;
 
@@ -35,6 +36,7 @@ function createWindow() {
             nodeIntegration: true
         },
     });
+    protectWindow(updateWindow);
     Menu.setApplicationMenu(null);
     updateWindow.setMenuBarVisibility(false);
     updateWindow.loadFile(path.join(`${app.getAppPath()}/src/index.html`));

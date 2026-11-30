@@ -14,6 +14,7 @@ import logger from './utils/logger.js';
 import popup from './utils/popup.js';
 import { skin2D } from './utils/skin.js';
 import slider from './utils/slider.js';
+import { escapeHTML } from './utils/html.js';
 
 async function setBackground(theme) {
     if (typeof theme == 'undefined') {
@@ -56,12 +57,12 @@ async function addAccount(data) {
     div.classList.add("account");
     div.id = data.ID;
     div.innerHTML = `
-        <div class="profile-image" ${skin ? 'style="background-image: url(' + skin + ');"' : ''}></div>
+        <div class="profile-image" ${skin ? 'style="background-image: url(' + escapeHTML(skin) + ');"' : ''}></div>
         <div class="profile-infos">
-            <div class="profile-pseudo">${data.name}</div>
-            <div class="profile-uuid">${data.uuid}</div>
+            <div class="profile-pseudo">${escapeHTML(data.name)}</div>
+            <div class="profile-uuid">${escapeHTML(data.uuid)}</div>
         </div>
-        <div class="delete-profile" id="${data.ID}">
+        <div class="delete-profile" id="${escapeHTML(data.ID)}">
             <div class="icon-account-delete delete-profile-icon"></div>
         </div>
     `
@@ -82,35 +83,39 @@ async function headplayer(skinBase64) {
     document.querySelector(".player-head").style.backgroundImage = `url(${skin})`;
 }
 
-async function setStatus(opt) {
-    let nameServerElement = document.querySelector('.server-status-name')
+// Numéro de la dernière demande : une réponse de ping en retard (instance changée entre-temps) est ignorée.
+let statusRequest = 0;
+
+function showStatus(text, online, players) {
     let statusServerElement = document.querySelector('.server-status-text')
+    let playersElement = document.querySelector('.status-player-count')
     let playersOnline = document.querySelector('.status-player-count .player-count')
+    statusServerElement.textContent = text
+    statusServerElement.classList.toggle('red', !online)
+    playersElement.classList.toggle('red', !online)
+    playersOnline.textContent = players
+}
+
+// Affiche tout de suite le nom et « Connexion… », puis le résultat du ping quand il arrive.
+// On peut ne pas l'attendre : l'interface n'est jamais bloquée par le ping.
+async function setStatus(opt) {
+    let request = ++statusRequest
+    let nameServerElement = document.querySelector('.server-status-name')
 
     if (!opt) {
-        statusServerElement.classList.add('red')
-        statusServerElement.innerHTML = `Ferme - 0 ms`
-        document.querySelector('.status-player-count').classList.add('red')
-        playersOnline.innerHTML = '0'
+        showStatus('Fermé - 0 ms', false, '0')
         return
     }
 
     let { ip, port, nameServer } = opt
-    nameServerElement.innerHTML = nameServer
-    let status = new Status(ip, port);
-    let statusServer = await status.getStatus().then(res => res).catch(err => err);
+    nameServerElement.textContent = nameServer
+    showStatus('Connexion…', true, '…')
 
-    if (!statusServer.error) {
-        statusServerElement.classList.remove('red')
-        document.querySelector('.status-player-count').classList.remove('red')
-        statusServerElement.innerHTML = `En ligne - ${statusServer.ms ? statusServer.ms : 0} ms`
-        playersOnline.innerHTML = statusServer.playersConnect ? statusServer.playersConnect : '0'
-    } else {
-        statusServerElement.classList.add('red')
-        statusServerElement.innerHTML = `Ferme - 0 ms`
-        document.querySelector('.status-player-count').classList.add('red')
-        playersOnline.innerHTML = '0'
-    }
+    let statusServer = await new Status(ip, port).getStatus().then(res => res).catch(err => err);
+    if (request !== statusRequest) return
+
+    if (!statusServer.error) showStatus(`En ligne - ${statusServer.ms ? statusServer.ms : 0} ms`, true, statusServer.playersConnect ? statusServer.playersConnect : '0')
+    else showStatus('Fermé - 0 ms', false, '0')
 }
 
 

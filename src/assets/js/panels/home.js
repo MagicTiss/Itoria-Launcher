@@ -3,6 +3,7 @@
  * Luuxis License v1.0 (voir fichier LICENSE pour les détails en FR/EN)
  */
 import { config, database, logger, changePanel, appdata, setStatus, pkg, popup } from '../utils.js'
+import { escapeHTML, sanitizeHTML, openExternalLink } from '../utils/html.js'
 
 const { Launch } = require('minecraft-java-core')
 const { shell, ipcRenderer } = require('electron')
@@ -102,77 +103,56 @@ class Home {
         document.querySelector('.player-account-type').textContent = accountType
     }
 
+    // Une news : titre et auteur en texte brut, contenu nettoyé (mise en forme seulement).
+    newsBlock({ title, content, author, date }) {
+        let blockNews = document.createElement('div');
+        blockNews.classList.add('news-block');
+        blockNews.innerHTML = `
+            <div class="news-header">
+                <img class="server-status-icon" src="assets/images/icon/icon.png">
+                <div class="header-text">
+                    <div class="title">${escapeHTML(title)}</div>
+                </div>
+                <div class="date">
+                    <div class="day">${date.day}</div>
+                    <div class="month">${date.month}</div>
+                    <div class="year">${date.year}</div>
+                </div>
+            </div>
+            <div class="news-content">
+                <div class="bbWrapper">
+                    <p>${content}</p>
+                    ${author ? `<p class="news-author">Auteur - <span>${escapeHTML(author)}</span></p>` : ''}
+                </div>
+            </div>`
+        return blockNews
+    }
+
     async news() {
         let newsElement = document.querySelector('.news-list');
+        newsElement.addEventListener('click', openExternalLink);
         let news = await config.getNews(this.config).then(res => res).catch(err => false);
-        if (news) {
-            if (!news.length) {
-                let blockNews = document.createElement('div');
-                const date = this.getdate(new Date())
-                blockNews.classList.add('news-block');
-                blockNews.innerHTML = `
-                    <div class="news-header">
-                        <img class="server-status-icon" src="assets/images/icon/icon.png">
-                        <div class="header-text">
-                            <div class="title">Aucun news n'ai actuellement disponible.</div>
-                        </div>
-                        <div class="date">
-                            <div class="day">${date.day}</div>
-                            <div class="month">${date.month}</div>
-                        </div>
-                    </div>
-                    <div class="news-content">
-                        <div class="bbWrapper">
-                            <p>Vous pourrez suivre ici toutes les news relative au serveur.</p>
-                        </div>
-                    </div>`
-                newsElement.appendChild(blockNews);
-            } else {
-                for (let News of news) {
-                    let date = this.getdate(News.publish_date)
-                    let blockNews = document.createElement('div');
-                    blockNews.classList.add('news-block');
-                    blockNews.innerHTML = `
-                        <div class="news-header">
-                            <img class="server-status-icon" src="assets/images/icon/icon.png">
-                            <div class="header-text">
-                                <div class="title">${News.title}</div>
-                            </div>
-                            <div class="date">
-                                <div class="day">${date.day}</div>
-                                <div class="month">${date.month}</div>
-                            </div>
-                        </div>
-                        <div class="news-content">
-                            <div class="bbWrapper">
-                                <p>${News.content.replace(/\n/g, '</br>')}</p>
-                                <p class="news-author">Auteur - <span>${News.author}</span></p>
-                            </div>
-                        </div>`
-                    newsElement.appendChild(blockNews);
-                }
+        if (news && news.length) {
+            for (let News of news) {
+                newsElement.appendChild(this.newsBlock({
+                    title: News.title,
+                    content: sanitizeHTML(String(News.content ?? '').replace(/\n/g, '<br>')),
+                    author: News.author,
+                    date: this.getdate(News.publish_date)
+                }));
             }
+        } else if (news) {
+            newsElement.appendChild(this.newsBlock({
+                title: "Aucune news n'est disponible pour le moment.",
+                content: 'Vous pourrez suivre ici toutes les news relatives au serveur.',
+                date: this.getdate(new Date())
+            }));
         } else {
-            let blockNews = document.createElement('div');
-            const date = this.getdate(new Date())
-            blockNews.classList.add('news-block');
-            blockNews.innerHTML = `
-                <div class="news-header">
-                        <img class="server-status-icon" src="assets/images/icon/icon.png">
-                        <div class="header-text">
-                            <div class="title">Error.</div>
-                        </div>
-                        <div class="date">
-                            <div class="day">${date.day}</div>
-                            <div class="month">${date.month}</div>
-                        </div>
-                    </div>
-                    <div class="news-content">
-                        <div class="bbWrapper">
-                            <p>Impossible de contacter le serveur des news.</br>Merci de vérifier votre configuration.</p>
-                        </div>
-                    </div>`
-            newsElement.appendChild(blockNews);
+            newsElement.appendChild(this.newsBlock({
+                title: 'Erreur',
+                content: 'Impossible de contacter le serveur des news.<br>Merci de vérifier votre configuration.',
+                date: this.getdate(new Date())
+            }));
         }
     }
 
@@ -221,6 +201,7 @@ class Home {
             if (instance.name == instanceSelect) setStatus(instance.status)
         }
         this.updateInstanceBranding(instanceSelect)
+        this.selectedInstance = instanceSelect
 
         // construire le carrousel, qui sert aussi de logo principal
         instancesListPopup.innerHTML = ''
@@ -228,32 +209,30 @@ class Home {
             if (instance.whitelistActive && !instance.whitelist.find(whitelist => whitelist == auth?.name)) continue
             let active = instance.name == instanceSelect ? ' active-instance' : ''
             instancesListPopup.innerHTML += `
-                <div id="${instance.name}" title="${instance.name}" class="instance-elements${active}">
+                <div data-name="${escapeHTML(instance.name)}" title="${escapeHTML(instance.name)}" class="instance-elements${active}">
                     <img class="instance-icon" src="${this.getInstanceIcon(instance.name)}">
                 </div>`
         }
         this.centerInstanceCarousel(false)
 
         instancePopup.addEventListener('click', async e => {
+            let target = e.target.closest('.instance-elements')
+            if (!target) return
+            let newInstanceSelect = target.dataset.name
+            if (newInstanceSelect == instanceSelect) return
+
+            // L'affichage change tout de suite ; le ping et l'enregistrement suivent sans le bloquer.
+            instanceSelect = newInstanceSelect
+            this.selectedInstance = newInstanceSelect
+            document.querySelector('.active-instance')?.classList.remove('active-instance')
+            target.classList.add('active-instance')
+            this.centerInstanceCarousel()
+            this.updateInstanceBranding(newInstanceSelect)
+            setStatus(instancesList.find(i => i.name == newInstanceSelect)?.status)
+
             let configClient = await this.db.readData('configClient')
-
-            if (e.target.classList.contains('instance-elements')) {
-                let newInstanceSelect = e.target.id
-                if (newInstanceSelect == configClient.instance_select) return
-                let activeInstanceSelect = document.querySelector('.active-instance')
-
-                if (activeInstanceSelect) activeInstanceSelect.classList.toggle('active-instance');
-                e.target.classList.add('active-instance');
-                this.centerInstanceCarousel()
-
-                configClient.instance_select = newInstanceSelect
-                await this.db.updateData('configClient', configClient)
-                instanceSelect = instancesList.filter(i => i.name == newInstanceSelect)
-                let instance = await config.getInstanceList()
-                let options = instance.find(i => i.name == configClient.instance_select)
-                await setStatus(options.status)
-                this.updateInstanceBranding(configClient.instance_select)
-            }
+            configClient.instance_select = newInstanceSelect
+            await this.db.updateData('configClient', configClient)
         })
 
         instanceBTN.addEventListener('click', () => this.startGame())
@@ -264,7 +243,7 @@ class Home {
         let configClient = await this.db.readData('configClient')
         let instance = await config.getInstanceList()
         let authenticator = await this.db.readData('accounts', configClient.account_selected)
-        let options = instance.find(i => i.name == configClient.instance_select)
+        let options = instance.find(i => i.name == (this.selectedInstance ?? configClient.instance_select))
 
         let playInstanceBTN = document.querySelector('.play-instance')
         let infoStartingBOX = document.querySelector('.info-starting-game')
@@ -404,6 +383,7 @@ class Home {
 
     getdate(e) {
         let date = new Date(e)
+        if (isNaN(date)) return { year: '', month: '', day: '' }
         let year = date.getFullYear()
         let month = date.getMonth() + 1
         let day = date.getDate()

@@ -407,6 +407,20 @@
     letter-spacing: .06em;
 }
 
+.news-header .date .year {
+    color: var(--v2-text-dim);
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: .04em;
+    opacity: .8;
+}
+
+.news-content .external-link {
+    color: var(--v2-accent);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .news-header .header-text {
     grid-column: 2;
     grid-row: 1;
