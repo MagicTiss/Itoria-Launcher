@@ -181,3 +181,40 @@ test('32. contrat : liens symboliques et erreur synchrone de Launch', async t =>
     assert.deepEqual(recues, [{ error: 'Authenticator not found' }])
     assert.equal(erreurLibFatale(recues[0]), true)
 })
+
+test('24. contrat : avec verify, checkFiles ne supprime rien derrière un dossier lié', async t => {
+    let racine = fs.mkdtempSync(path.join(os.tmpdir(), 'itoria-contrat-lien-')).replace(/\\/g, '/')
+    t.after(() => fs.rmSync(racine, { recursive: true, force: true }))
+    let instance = `${racine}/instances/Itoria`
+    let partage = `${racine}/partage-mods`
+    fs.mkdirSync(`${instance}/config`, { recursive: true })
+    fs.mkdirSync(partage, { recursive: true })
+    fs.writeFileSync(`${instance}/libre.txt`, 'ni servi ni protégé')
+    fs.writeFileSync(`${partage}/a.jar`, 'mod-a')
+    fs.writeFileSync(`${partage}/autre-instance.jar`, 'mod d\'une autre instance')
+    try {
+        fs.symlinkSync(partage, `${instance}/mods`, 'dir')
+    } catch (erreur) {
+        if (erreur.code === 'EPERM') return t.skip('liens symboliques non autorisés sur cette machine')
+        throw erreur
+    }
+
+    // instance sans clé rules, comme en 2.0.0
+    let servis = [{ path: 'mods/a.jar', hash: sha1('mod-a'), size: 5 }]
+    let liens = []
+    let locaux = await photographier(instance, [], liens)
+    assert.deepEqual(liens, ['mods'])
+    let plan = regles.preparerPlan({ ignored: ['config'], verify: true, servis, locaux, liens })
+    assert.deepEqual(plan.ignored, ['config', 'mods'])
+
+    let bundle = new Bundle({ path: racine, instance: 'Itoria', ignored: plan.ignored })
+    await bundle.checkFiles(servis.map(servi => ({ path: `${instance}/${servi.path}`, sha1: servi.hash, size: servi.size })))
+
+    // le dossier partagé est intact, le reste de l'instance est nettoyé comme d'habitude
+    assert.deepEqual(fs.readdirSync(partage).sort(), ['a.jar', 'autre-instance.jar'])
+    assert.ok(!fs.existsSync(`${instance}/libre.txt`))
+
+    // le fichier servi derrière le lien n'est pas gelé : checkBundle le redemande si son sha1 a changé
+    let aTelecharger = await bundle.checkBundle([{ path: `instances/Itoria/mods/a.jar`, sha1: sha1('mod-a v2'), size: 8, type: 'MOD' }])
+    assert.equal(aTelecharger.length, 1)
+})

@@ -7,6 +7,7 @@ import { escapeHTML, sanitizeHTML, openExternalLink } from '../utils/html.js'
 
 const { Launch } = require('minecraft-java-core')
 const { preparerLancement, erreurLibFatale } = require('./assets/js/synchro/synchro.js')
+const { choisirInstance, instanceAutorisee } = require('./assets/js/utils/instances.js')
 const { shell, ipcRenderer } = require('electron')
 
 class Home {
@@ -167,25 +168,48 @@ class Home {
         })
     }
 
-    async instancesSelect() {
+    // Le bouton Jouer n'a qu'un écouteur, même si instancesSelect est relancée après un échec.
+    brancherJouer() {
+        if (this.jouerBranche) return
+        this.jouerBranche = true
+        document.querySelector('.play-instance').addEventListener('click', () => this.startGame())
+    }
+
+    // Remplit le carrousel pour un compte : les instances en whitelist où il ne figure pas sont cachées.
+    construireCarrousel(instancesList, compte, instanceSelect) {
+        let instancesListPopup = document.querySelector('.instances-List')
+        instancesListPopup.innerHTML = ''
+        for (let instance of instancesList) {
+            if (!instanceAutorisee(instance, compte)) continue
+            let active = instance.name == instanceSelect ? ' active-instance' : ''
+            instancesListPopup.innerHTML += `
+                <div data-name="${escapeHTML(instance.name)}" title="${escapeHTML(instance.name)}" class="instance-elements${active}">
+                    <img class="instance-icon" src="${this.getInstanceIcon(instance.name)}">
+                </div>`
+        }
+        this.centerInstanceCarousel(false)
+    }
+
+    // listeConnue : liste déjà chargée par l'appelant (startGame, quand l'accueil a été construit hors ligne).
+    async instancesSelect(listeConnue = null) {
+        if (this.carrouselConstruit) return
         let configClient = await this.db.readData('configClient')
         let auth = await this.db.readData('accounts', configClient.account_selected)
         let instancesList
         try {
-            instancesList = await config.getInstanceList()
+            instancesList = listeConnue ?? await config.getInstanceList()
         } catch (err) {
-            // Serveur injoignable : l'accueil reste utilisable, et le bouton Jouer dira pourquoi il ne lance rien.
+            // Serveur injoignable : l'accueil reste utilisable. Au clic sur Jouer, startGame recharge la liste
+            // et relance cette construction si le serveur répond de nouveau.
             console.error(err)
             document.querySelector('.server-status-name').textContent = 'Serveur injoignable'
             setStatus()
-            document.querySelector('.play-instance').addEventListener('click', () => this.startGame())
+            this.brancherJouer()
             return
         }
         let instanceSelect = instancesList.find(i => i.name == configClient?.instance_select) ? configClient?.instance_select : null
 
-        let instanceBTN = document.querySelector('.play-instance')
         let instancePopup = document.querySelector('.instance-popup')
-        let instancesListPopup = document.querySelector('.instances-List')
 
         if (!instanceSelect) {
             let newInstanceSelect = instancesList.find(i => i.whitelistActive == false)
@@ -215,25 +239,17 @@ class Home {
         this.selectedInstance = instanceSelect
 
         // construire le carrousel, qui sert aussi de logo principal
-        instancesListPopup.innerHTML = ''
-        for (let instance of instancesList) {
-            if (instance.whitelistActive && !instance.whitelist.find(whitelist => whitelist == auth?.name)) continue
-            let active = instance.name == instanceSelect ? ' active-instance' : ''
-            instancesListPopup.innerHTML += `
-                <div data-name="${escapeHTML(instance.name)}" title="${escapeHTML(instance.name)}" class="instance-elements${active}">
-                    <img class="instance-icon" src="${this.getInstanceIcon(instance.name)}">
-                </div>`
-        }
-        this.centerInstanceCarousel(false)
+        this.construireCarrousel(instancesList, auth?.name, instanceSelect)
+        this.carrouselConstruit = true
 
         instancePopup.addEventListener('click', async e => {
             let target = e.target.closest('.instance-elements')
             if (!target) return
             let newInstanceSelect = target.dataset.name
-            if (newInstanceSelect == instanceSelect) return
+            // Comparé à this.selectedInstance, seule référence : startGame peut l'avoir corrigée depuis.
+            if (newInstanceSelect == this.selectedInstance) return
 
             // L'affichage change tout de suite ; le ping et l'enregistrement suivent sans le bloquer.
-            instanceSelect = newInstanceSelect
             this.selectedInstance = newInstanceSelect
             document.querySelector('.active-instance')?.classList.remove('active-instance')
             target.classList.add('active-instance')
@@ -246,7 +262,21 @@ class Home {
             await this.db.updateData('configClient', configClient)
         })
 
-        instanceBTN.addEventListener('click', () => this.startGame())
+        this.brancherJouer()
+    }
+
+    // L'instance retenue par startGame n'est pas celle affichée (compte changé dans Paramètres ou Connexion,
+    // premier lancement hors ligne) : l'accueil et la base sont alignés sur elle avant le lancement.
+    async adopterInstance(instance, instancesList, compte) {
+        this.selectedInstance = instance.name
+        this.construireCarrousel(instancesList, compte, instance.name)
+        this.updateInstanceBranding(instance.name)
+        setStatus(instance.status)
+        let configClient = await this.db.readData('configClient')
+        if (configClient.instance_select !== instance.name) {
+            configClient.instance_select = instance.name
+            await this.db.updateData('configClient', configClient)
+        }
     }
 
     async startGame() {
@@ -285,14 +315,29 @@ class Home {
         }
 
         let authenticator, options
+        let listeRecue = false
         try {
             configClient = await this.db.readData('configClient')
+            // Borné à 10 s (utils/instances.js) : un serveur muet rend la main à annuler() au lieu de figer l'accueil.
             let instance = await config.getInstanceList()
+            listeRecue = true
+            // Accueil construit hors ligne : le carrousel, la marque et le statut se font maintenant.
+            if (!this.carrouselConstruit) {
+                await this.instancesSelect(instance)
+                configClient = await this.db.readData('configClient')
+            }
             authenticator = await this.db.readData('accounts', configClient.account_selected)
-            options = instance.find(i => i.name == (this.selectedInstance ?? configClient.instance_select))
+            // Le choix du carrousel ne vaut que si le compte sélectionné a droit à cette instance ; sinon la
+            // valeur en base (corrigée par Paramètres et Connexion), sinon la première instance sans whitelist.
+            let choix = choisirInstance(instance, { memoire: this.selectedInstance, base: configClient.instance_select, compte: authenticator?.name })
+            if (choix) {
+                if (choix.instance.name !== this.selectedInstance) await this.adopterInstance(choix.instance, instance, authenticator?.name)
+                options = choix.instance
+            }
         } catch (err) {
             console.error(err)
         }
+        if (!options && listeRecue) return annuler('Lancement annulé', 'Aucune instance disponible pour ce compte. Aucun fichier n\'a été modifié.')
         if (!options) return annuler('Lancement annulé', 'Serveur injoignable. Aucun fichier n\'a été modifié.')
 
         let launch, opt, session

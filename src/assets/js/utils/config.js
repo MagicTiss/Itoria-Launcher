@@ -6,6 +6,7 @@
 const pkg = require('../package.json');
 const nodeFetch = require("node-fetch");
 const convert = require('xml-js');
+const { chargerInstances } = require('./assets/js/utils/instances.js');
 let url = pkg.user ? `${pkg.url}/${pkg.user}` : pkg.url
 
 let config = `${url}/config`;
@@ -24,25 +25,8 @@ class Config {
     }
 
     async getInstanceList() {
-        let urlInstance = `${url}/instances`
-        let instances
-        try {
-            let res = await nodeFetch(urlInstance)
-            if (!res.ok) throw new Error(res.statusText)
-            instances = await res.json()
-        } catch (error) {
-            // Une erreur levée, pas une valeur : sinon l'appelant la prend pour une liste d'instances.
-            throw { error: { code: error?.code ?? error?.message, message: 'server not accessible' } }
-        }
-        if (!instances || typeof instances !== 'object') throw { error: { message: 'server not accessible' } }
-        let instancesList = []
-        instances = Object.entries(instances)
-
-        for (let [name, data] of instances) {
-            let instance = data
-            instancesList.push(instance)
-        }
-        return instancesList
+        // Délai de 10 s : un serveur muet fait échouer l'appel au lieu de figer l'accueil (voir utils/instances.js).
+        return chargerInstances(`${url}/instances`, { fetchImpl: nodeFetch, delaiMs: 10000 })
     }
 
     async getNews(config) {

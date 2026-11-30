@@ -183,8 +183,11 @@ function dossiersExclus(ignored, servis, regles) {
 }
 
 // liens : chemins relatifs des liens symboliques (ou jonctions) de l'instance, tels que readdir les nomme.
-// La lib les suit alors que la photo ne les suit pas : la passe ne peut ni copier ni contrôler ce qui est
-// derrière. Tout ce qui les touche est donc passé dans `ignored`, pour que la lib n'y écrase ni n'y supprime rien.
+// La lib les suit alors que la photo ne les suit pas : la passe ne peut ni copier ni contrôler ce qui est derrière.
+// - Suppressions : avec `verify`, tout lien que `ignored` ne couvre pas déjà y est ajouté, avec ou sans règle.
+//   Sinon checkFiles (qui suit les liens) supprimerait des fichiers hors de l'instance.
+// - Écrasements : avec des règles, un fichier servi derrière un lien est gelé (chemin exact dans `ignored`),
+//   car la passe ne peut pas le copier avant. Sans règle, il n'est pas ajouté : la lib le met à jour comme en 2.0.0.
 function preparerPlan({ rules, ignored, verify, servis = [], locaux = new Map(), precedent = {}, liens = [] } = {}) {
     let herite = Array.isArray(ignored) ? ignored : []
     let { regles, avertissements } = compilerRegles(rules)
@@ -211,13 +214,15 @@ function preparerPlan({ rules, ignored, verify, servis = [], locaux = new Map(),
     let imposes = []
     let clesLiens = (Array.isArray(liens) ? liens : []).map(cle)
     let serviSousLien = 0
+    let liensProteges = []
 
     for (let servi of servis) {
         let clef = cle(servi.path)
         clesServies.add(clef)
         if (clesLiens.some(lien => clef === lien || clef.startsWith(lien + '/'))) {
-            // Chemin exact dans `ignored` : la lib ne l'écrase pas s'il existe. Ni copie ni écriture attendue.
-            ajouts.add(servi.path)
+            // Avec des règles : chemin exact dans `ignored`, la lib ne l'écrase pas s'il existe.
+            // Sans règle : rien n'est ajouté, la lib le traite comme en 2.0.0. Jamais de copie ni d'écriture attendue.
+            if (regles.length > 0) ajouts.add(servi.path)
             parMode.lien = (parMode.lien || 0) + 1
             serviSousLien++
             continue
@@ -276,9 +281,20 @@ function preparerPlan({ rules, ignored, verify, servis = [], locaux = new Map(),
         // Une règle vise le lien ou un chemin dessous : la lib protège tout son contenu si le lien est dans `ignored`.
         let decision = decider(lien, { regles, ignored: herite, servi: false })
         if (decision.source === 'regle' || regles.some(regle => chevauche(regle, clef))) ajouts.add(lien)
+        else if (verify && decision.mode === 'supprimable') {
+            // Aucune règle ni entrée héritée ne couvre le lien : sans cet ajout, checkFiles supprimerait
+            // à travers lui tout fichier non servi, hors de l'instance.
+            ajouts.add(lien)
+            liensProteges.push(lien)
+        }
     }
-    if (serviSousLien > 0) {
+    if (serviSousLien > 0 && regles.length > 0) {
         avertissements.push(`${serviSousLien} fichier(s) servi(s) derrière un lien symbolique : laissés tels quels, ni écrasés ni mis à jour`)
+    } else if (serviSousLien > 0) {
+        avertissements.push(`${serviSousLien} fichier(s) servi(s) derrière un lien symbolique : mis à jour par la lib sans sauvegarde, comme en 2.0.0`)
+    }
+    if (liensProteges.length > 0) {
+        avertissements.push(`lien(s) symbolique(s) ajouté(s) à ignored pour que rien ne soit supprimé derrière : ${liensProteges.sort().join(', ')}`)
     }
     if (modsProteges > 0) {
         avertissements.push(`une règle protège ${modsProteges} fichier(s) non servi(s) sous mods/ : les mods retirés ne seront pas supprimés`)
@@ -287,7 +303,7 @@ function preparerPlan({ rules, ignored, verify, servis = [], locaux = new Map(),
     let final
     let vus
     if (regles.length === 0) {
-        // Sans règle : strictement la liste d'origine, doublons compris (plus les chemins derrière un lien).
+        // Sans règle : strictement la liste d'origine, doublons compris (plus, avec verify, les liens non couverts).
         final = [...herite]
         vus = new Set(herite)
     } else {
@@ -316,18 +332,24 @@ function preparerPlan({ rules, ignored, verify, servis = [], locaux = new Map(),
     }
 }
 
-function decisionSauvegarde({ tailleLocale, sha1Local, servi, precedent } = {}) {
+// derniereCopie : sha1 de la dernière sauvegarde de ce chemin, donné seulement si cette copie existe encore.
+function decisionSauvegarde({ tailleLocale, sha1Local, servi, precedent, derniereCopie } = {}) {
     // Sans hash servi, la lib n'écrase pas un fichier existant.
     if (!servi || !servi.hash) return 'rien'
+    let copieConnue = typeof derniereCopie === 'string' && derniereCopie !== ''
     if (typeof sha1Local !== 'string') {
         // La taille suffit à prouver la différence quand elle ne correspond ni au serveur ni à sa version précédente.
+        // Avec une copie déjà faite, il faut le sha1 pour savoir si le contenu est encore le même.
         let differeDuServi = typeof servi.size === 'number' && tailleLocale !== servi.size
-        if (differeDuServi && (!precedent || tailleLocale !== precedent.size)) return 'copier'
+        if (!copieConnue && differeDuServi && (!precedent || tailleLocale !== precedent.size)) return 'copier'
         return 'sha1'
     }
     if (sha1Local === servi.hash) return 'rien'
     // C'était la version précédente du serveur, pas une donnée du joueur.
     if (precedent && sha1Local === precedent.hash) return 'rien'
+    // Déjà sauvegardé à l'identique (un mod qui réécrit son fichier à chaque partie) : une copie de plus
+    // ne protégerait rien et ferait sortir de la rotation les vraies copies du joueur.
+    if (copieConnue && sha1Local === derniereCopie) return 'rien'
     return 'copier'
 }
 

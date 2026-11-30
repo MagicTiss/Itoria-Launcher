@@ -709,3 +709,88 @@ test('31. erreurLibFatale et ordre des écouteurs dans home.js', () => {
     assert.ok(ecouteur.indexOf('if (!erreurLibFatale(err))') < ecouteur.indexOf('retablir()'))
     assert.equal(ecouteur.split('retablir()').length, 2)
 })
+
+test('35. un imposé que le jeu réécrit à chaque partie n\'est copié qu\'une fois : la copie du joueur reste dans la rotation', async t => {
+    // config dans ignored, sans clé rules : config/implicite.toml est imposé implicitement.
+    let c = contexte(t, { rules: undefined })
+    let reecritParLeMod = 'implicite, reformaté par le mod au chargement'
+    ecrire(c.instance, {
+        'mods/a.jar': 'mod-a',
+        'config/implicite.toml': reecritParLeMod,
+        'config/camera-client.toml': 'camera réglée par le joueur',
+        'config/jei/jei.toml': SERVEUR['config/jei/jei.toml'],
+        'options.txt': 'options du joueur'
+    })
+    let dossiers = () => fs.existsSync(`${c.synchro}/sauvegardes`) ? fs.readdirSync(`${c.synchro}/sauvegardes`).sort() : []
+    // Une partie : la passe, puis la lib remet les fichiers servis, Java démarre, et le mod réécrit son fichier.
+    let partie = async numero => {
+        let { session } = await c.lancer({ maintenant: () => new Date(2026, 11, numero, 20, 0, 0) })
+        ecrire(c.instance, { 'config/implicite.toml': SERVEUR['config/implicite.toml'], 'config/camera-client.toml': SERVEUR['config/camera-client.toml'] })
+        session.avantJava()
+        await session.terminer('lance')
+        ecrire(c.instance, { 'config/implicite.toml': reecritParLeMod })
+    }
+
+    await partie(1)
+    assert.deepEqual(dossiers(), ['2026-12-01_20-00-00'])
+    let copieJoueur = `${c.synchro}/sauvegardes/2026-12-01_20-00-00/config/camera-client.toml`
+    assert.equal(fs.readFileSync(copieJoueur, 'utf8'), 'camera réglée par le joueur')
+    let etat = JSON.parse(fs.readFileSync(c.etat, 'utf8'))
+    assert.deepEqual(etat.copies['config/implicite.toml'], { sha1: sha1(reecritParLeMod), dossier: '2026-12-01_20-00-00', fichier: 'config/implicite.toml' })
+
+    // 12 parties de plus : le fichier du mod est identique à sa dernière copie, aucun nouveau dossier
+    for (let numero = 2; numero <= 13; numero++) await partie(numero)
+    assert.deepEqual(dossiers(), ['2026-12-01_20-00-00'])
+    assert.equal(fs.readFileSync(copieJoueur, 'utf8'), 'camera réglée par le joueur')
+    assert.deepEqual(lignes(c.journal).filter(ligne => ligne.type === 'debut').at(-1).sauvegardes, { dossier: null, fichiers: [] })
+    // l'état garde la trace de la copie d'un lancement à l'autre
+    assert.equal(JSON.parse(fs.readFileSync(c.etat, 'utf8')).copies['config/implicite.toml'].dossier, '2026-12-01_20-00-00')
+
+    // le joueur modifie vraiment le fichier : nouvelle copie
+    ecrire(c.instance, { 'config/implicite.toml': 'réglage voulu par le joueur' })
+    await partie(14)
+    assert.deepEqual(dossiers(), ['2026-12-01_20-00-00', '2026-12-14_20-00-00'])
+    assert.equal(fs.readFileSync(`${c.synchro}/sauvegardes/2026-12-14_20-00-00/config/implicite.toml`, 'utf8'), 'réglage voulu par le joueur')
+
+    // la copie mémorisée a disparu (purge, ménage du joueur) : le même contenu est recopié
+    fs.rmSync(`${c.synchro}/sauvegardes`, { recursive: true, force: true })
+    await partie(15)
+    assert.deepEqual(dossiers(), ['2026-12-15_20-00-00'])
+    assert.equal(fs.readFileSync(`${c.synchro}/sauvegardes/2026-12-15_20-00-00/config/implicite.toml`, 'utf8'), reecritParLeMod)
+})
+
+test('36. dossier illisible : lancement annulé, le fichier du joueur n\'est ni écrasé ni supprimé', async t => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return t.skip('droits POSIX nécessaires (et pas root)')
+
+    // readdir refusé (écriture et traversée sans lecture) : lstat et unlink marchent toujours
+    let c = contexte(t)
+    ecrire(c.instance, { 'options.txt': 'options réglées par le joueur', 'config/camera-client.toml': 'camera du joueur' })
+    fs.chmodSync(c.instance, 0o300)
+    try {
+        await assert.rejects(s.photographier(c.instance), erreur => erreur instanceof s.ErreurSynchro && erreur.code === 'illisible')
+        await assert.rejects(c.lancer(), erreur => erreur instanceof s.ErreurSynchro && erreur.code === 'illisible' && erreur.cause.code === 'EACCES')
+    } finally {
+        fs.chmodSync(c.instance, 0o700)
+    }
+    assert.equal(fs.readFileSync(`${c.instance}/options.txt`, 'utf8'), 'options réglées par le joueur')
+    assert.equal(fs.readFileSync(`${c.instance}/config/camera-client.toml`, 'utf8'), 'camera du joueur')
+    let annule = lignes(c.journal).at(-1)
+    assert.equal(annule.type, 'annule')
+    assert.equal(annule.raison, 'illisible')
+    // aucun état de lancement en cours : rien à « réparer » au lancement suivant
+    assert.ok(!fs.existsSync(c.etat))
+
+    // sous-dossier illisible : même refus, le chemin est nommé
+    let d = contexte(t)
+    ecrire(d.instance, { 'mods/a.jar': 'mod-a', 'config/camera-client.toml': 'camera du joueur' })
+    fs.chmodSync(`${d.instance}/config`, 0o300)
+    try {
+        await assert.rejects(d.lancer(), erreur => erreur.code === 'illisible' && erreur.chemin === 'config' && erreur.message.includes('(config)'))
+    } finally {
+        fs.chmodSync(`${d.instance}/config`, 0o700)
+    }
+    assert.equal(fs.readFileSync(`${d.instance}/config/camera-client.toml`, 'utf8'), 'camera du joueur')
+
+    // un dossier absent reste une photo vide, pas une erreur
+    assert.equal((await s.photographier(`${c.racine}/absent`)).size, 0)
+})

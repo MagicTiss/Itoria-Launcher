@@ -15,6 +15,7 @@ const MESSAGES = {
     vide: 'Le serveur a renvoyé une liste de fichiers vide. Lancement annulé pour protéger vos fichiers.',
     chemin: 'La liste de fichiers du serveur contient un chemin invalide. Lancement annulé, aucun fichier n\'a été modifié.',
     sauvegarde: 'Impossible de sauvegarder vos fichiers avant leur mise à jour. Lancement annulé, aucun fichier n\'a été écrasé.',
+    illisible: 'Un dossier de l\'instance est illisible : impossible de savoir quels fichiers s\'y trouvent. Lancement annulé, aucun fichier n\'a été écrasé ni supprimé.',
     interne: 'Erreur pendant la préparation des fichiers. Aucun fichier n\'a été modifié.'
 }
 
@@ -24,6 +25,13 @@ class ErreurSynchro extends Error {
         this.name = 'ErreurSynchro'
         this.code = code
     }
+}
+
+function erreurIllisible(chemin, cause) {
+    let synchro = new ErreurSynchro('illisible', `${MESSAGES.illisible} (${chemin})`)
+    synchro.cause = cause
+    synchro.chemin = chemin
+    return synchro
 }
 
 async function chargerListe(url, { fetchImpl = globalThis.fetch, delaiMs = 10000 } = {}) {
@@ -53,6 +61,8 @@ async function chargerListe(url, { fetchImpl = globalThis.fetch, delaiMs = 10000
 }
 
 // liens : tableau facultatif qui reçoit les chemins des liens symboliques rencontrés (jamais suivis).
+// Un dossier absent donne une photo vide. Un dossier illisible lève ErreurSynchro('illisible') : une photo
+// incomplète ferait passer les fichiers du joueur pour absents, donc sans copie avant écrasement ou suppression.
 async function photographier(racineInstance, exclus = [], liens = null) {
     let photo = new Map()
     let exclusion = new Set(exclus)
@@ -61,8 +71,9 @@ async function photographier(racineInstance, exclus = [], liens = null) {
         let entrees
         try {
             entrees = await fsp.readdir(dossier, { withFileTypes: true })
-        } catch {
-            return
+        } catch (erreur) {
+            if (erreur.code === 'ENOENT') return
+            throw erreurIllisible(relatif || 'dossier de l\'instance', erreur)
         }
         let fichiers = []
         for (let entree of entrees) {
@@ -80,7 +91,11 @@ async function photographier(racineInstance, exclus = [], liens = null) {
             try {
                 let infos = await fsp.lstat(`${racineInstance}/${chemin}`)
                 if (infos.isFile()) photo.set(chemin, { size: infos.size, mtimeMs: infos.mtimeMs })
-            } catch { }
+            } catch (erreur) {
+                // Disparu entre readdir et lstat : absent. Toute autre erreur rendrait la photo fausse.
+                if (erreur.code === 'ENOENT') return
+                throw erreurIllisible(chemin, erreur)
+            }
         }))
     }
 
@@ -357,6 +372,7 @@ class Session {
             // on les garde pour que le prochain lancement les répare.
             ecrituresAttendues: repare ? [] : this.attendues,
             servis,
+            copies: this.copies || {},
             nombreServis: this.servis.length
         }
     }
@@ -366,7 +382,14 @@ class Session {
         await ecrireEtat(this.fichierEtat, this.etatFinal(this.javaVerifie))
         await fsp.rm(this.fichierMarqueur, { force: true }).catch(() => { })
 
-        let apres = await photographier(this.dossierInstance, this.exclus)
+        let apres
+        try {
+            apres = await photographier(this.dossierInstance, this.exclus)
+        } catch (erreur) {
+            // Bilan impossible : on l'écrit vide plutôt que de perdre la ligne `fin`.
+            apres = this.avant
+            this.erreurs.push(`bilan : ${texteErreur(erreur)}`)
+        }
         let bilan = regles.comparerPhotos(this.avant, apres, { servis: this.servis, suppressionsPrevues: this.plan.suppressionsPrevues })
         let fin = this.maintenant()
         await ajouterJournal(this.fichierJournal, regles.ligneJournal('fin', {
@@ -486,10 +509,38 @@ async function preparerLancement({ opt, bloc, versionLauncher, fetchImpl = globa
             precedent: { servis: etat.servis && typeof etat.servis === 'object' ? etat.servis : {} }
         })
 
+        // Garde : un dépôt attendu est un fichier que la photo dit absent. S'il existe sur le disque, la photo
+        // est fausse, et la lib ou avantJava toucherait un fichier du joueur sans copie. `ignored` protégé ou non.
+        for (let depose of plan.deposesAttendus) {
+            try {
+                await fsp.lstat(`${dossierInstance}/${depose.path}`)
+            } catch (erreur) {
+                if (erreur.code === 'ENOENT' || erreur.code === 'ENOTDIR') continue
+                throw erreurIllisible(depose.path, erreur)
+            }
+            throw erreurIllisible(depose.path, new Error('présent sur le disque mais absent de la photo'))
+        }
+
         // 6. sauvegarde des fichiers imposés que la lib va écraser
+        // Dernière copie connue de chaque chemin : elle ne compte que si son fichier existe encore dans sauvegardes/.
+        let copiesConnues = etat.copies && typeof etat.copies === 'object' && !Array.isArray(etat.copies) ? etat.copies : {}
+        let copieValide = async chemin => {
+            let connue = Object.prototype.hasOwnProperty.call(copiesConnues, chemin) ? copiesConnues[chemin] : null
+            if (!connue || typeof connue.sha1 !== 'string' || typeof connue.dossier !== 'string' || !NOM_DATE.test(connue.dossier)) return null
+            if (regles.normaliserChemin(connue.fichier) === null) return null
+            try {
+                let infos = await fsp.lstat(`${dossierSauvegardes}/${connue.dossier}/${connue.fichier}`)
+                return infos.isFile() ? { sha1: connue.sha1, dossier: connue.dossier, fichier: connue.fichier } : null
+            } catch {
+                return null
+            }
+        }
+        let copies = {}
         let decisions = new Map()
         await enParallele(plan.candidats, 8, async candidat => {
-            let entree = { tailleLocale: candidat.tailleLocale, servi: candidat, precedent: candidat.precedent }
+            let connue = await copieValide(candidat.path)
+            if (connue) copies[candidat.path] = connue
+            let entree = { tailleLocale: candidat.tailleLocale, servi: candidat, precedent: candidat.precedent, derniereCopie: connue ? connue.sha1 : undefined }
             let decision = regles.decisionSauvegarde(entree)
             let sha1Local
             if (decision === 'sha1') {
@@ -519,6 +570,15 @@ async function preparerLancement({ opt, bloc, versionLauncher, fetchImpl = globa
                 synchro.cause = erreur
                 throw synchro
             }
+            // Le sha1 de chaque copie est mémorisé : tant que le fichier local reste identique à sa dernière
+            // copie, il n'est pas recopié, et un fichier réécrit à chaque partie n'use pas la rotation.
+            for (let candidat of plan.candidats) {
+                if (!sauvegardes.fichiers.includes(candidat.local)) continue
+                let empreinte = decisions.get(candidat.path).sha1Local
+                if (typeof empreinte !== 'string') empreinte = await sha1Fichier(`${dossierDate}/${candidat.local}`).catch(() => null)
+                if (typeof empreinte === 'string') copies[candidat.path] = { sha1: empreinte, dossier: sauvegardes.dossier, fichier: candidat.local }
+                else delete copies[candidat.path]
+            }
             // Le dossier de ce lancement n'est jamais purgé, même si l'horloge le date avant les autres.
             await purgerSauvegardes(dossierSauvegardes, 10, [sauvegardes.dossier])
         }
@@ -531,6 +591,7 @@ async function preparerLancement({ opt, bloc, versionLauncher, fetchImpl = globa
             runEnCours: run,
             ecrituresAttendues: attendues,
             servis: etat.servis && typeof etat.servis === 'object' ? etat.servis : {},
+            copies,
             nombreServis: typeof etat.nombreServis === 'number' ? etat.nombreServis : 0
         })
 
@@ -568,7 +629,7 @@ async function preparerLancement({ opt, bloc, versionLauncher, fetchImpl = globa
         // 9. options rendues à la lib : seul `ignored` change
         let session = new Session({
             run, debut, maintenant, instance: opt.instance, dossierInstance, fichierEtat, fichierMarqueur, fichierJournal,
-            exclus, avant, servis, plan, attendues, sauvegardes
+            exclus, avant, servis, plan, attendues, sauvegardes, copies
         })
         return { opt: { ...opt, ignored: plan.ignored }, session }
     } catch (erreur) {

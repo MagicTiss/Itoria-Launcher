@@ -351,18 +351,79 @@ test('25. liens symboliques : rien n\'est écrasé ni supprimé derrière un lie
     // fichier servi derrière un lien (casse indifférente) : chemin exact dans ignored, ni candidat ni écriture attendue
     let rules = [{ path: 'config/cam.toml', mode: 'imposed' }, { path: 'XaeroWaypoints', mode: 'ignored' }, { path: 'cartes/monde/**', mode: 'default' }]
     let plan = r.preparerPlan({ rules, ignored, verify: true, servis, locaux: presents, liens: ['config', 'shaderpacks', 'XaeroWaypoints', 'cartes', 'autre'] })
-    assert.deepEqual(plan.ignored, ['config', 'saves', 'Shaderpacks/a.zip', 'XaeroWaypoints', 'cartes', 'config/cam.toml'])
+    // « autre » et « shaderpacks » ne sont visés par aucune règle : ajoutés quand même, car verify supprimerait à travers
+    assert.deepEqual(plan.ignored, ['config', 'saves', 'Shaderpacks/a.zip', 'XaeroWaypoints', 'autre', 'cartes', 'config/cam.toml', 'shaderpacks'])
     assert.deepEqual(plan.candidats, [])
     assert.deepEqual(plan.deposesAttendus, [])
     assert.deepEqual(plan.imposes, [])
     assert.equal(plan.compte.parMode.lien, 2)
     assert.ok(plan.avertissements.some(texte => texte.includes('lien symbolique')))
-    // « autre » n'est visé par aucune règle : comportement de la lib inchangé
-    assert.ok(!plan.ignored.includes('autre'))
+    // sans verify, la lib ne supprime rien : un lien qu'aucune règle ne vise n'est pas ajouté
+    let sansVerify = r.preparerPlan({ rules, ignored, verify: false, servis, locaux: presents, liens: ['autre'] })
+    assert.ok(!sansVerify.ignored.includes('autre'))
 
-    // sans règle : la liste d'origine, plus les seuls chemins servis derrière un lien
-    let sansRegle = r.preparerPlan({ ignored, verify: true, servis, locaux: presents, liens: ['config', 'XaeroWaypoints'] })
-    assert.deepEqual(sansRegle.ignored, ['config', 'saves', 'config/cam.toml'])
+    // sans règle et sans verify : strictement la liste d'origine, même avec des liens
+    let liens = ['config', 'XaeroWaypoints', 'saves/monde']
+    assert.deepStrictEqual(r.preparerPlan({ ignored, verify: false, servis, locaux: presents, liens }).ignored, ignored)
     // sans lien : strictement comme avant
     assert.deepStrictEqual(r.preparerPlan({ ignored, verify: true, servis, locaux: presents }).ignored, ignored)
+})
+
+test('32. dossier lié avec verify : le lien entre dans ignored, avec ou sans règle', () => {
+    // Sans cela, checkFiles suit le lien et supprime les fichiers non servis qui sont derrière, hors de l'instance.
+    let ignored = ['config']
+    let servis = [servi('mods/a.jar')]
+    let plan = r.preparerPlan({ ignored, verify: true, servis, liens: ['mods'] })
+    assert.deepEqual(plan.ignored, ['config', 'mods'])
+    assert.deepEqual(plan.suppressionsPrevues, [])
+    assert.ok(plan.avertissements.some(texte => texte.includes('rien ne soit supprimé derrière') && texte.includes('mods')))
+
+    // un lien déjà couvert par ignored (exact ou sous un dossier) n'ajoute rien
+    let couvert = r.preparerPlan({ ignored: ['config', 'saves'], verify: true, servis, liens: ['config', 'saves/monde'] })
+    assert.deepStrictEqual(couvert.ignored, ['config', 'saves'])
+
+    // avec des règles qui ne touchent pas le lien : ajouté aussi
+    let rules = [{ path: 'config/cam.toml', mode: 'imposed' }]
+    let avecRegles = r.preparerPlan({ rules, ignored, verify: true, servis: [servi('config/cam.toml')], liens: ['autre', 'journal.lnk'] })
+    assert.ok(avecRegles.ignored.includes('autre'))
+    assert.ok(avecRegles.ignored.includes('journal.lnk'))
+
+    // un lien qui est lui-même un chemin servi n'est pas ajouté sans règle : la lib le met à jour
+    let lienServi = r.preparerPlan({ ignored, verify: true, servis: [servi('options.txt')], liens: ['options.txt'] })
+    assert.deepStrictEqual(lienServi.ignored, ignored)
+})
+
+test('33. sans règle, un fichier servi derrière un lien reste mis à jour par la lib (comme en 2.0.0)', () => {
+    let ignored = ['resourcepacks', 'saves']
+    let servis = [servi('resourcepacks/Itoria.zip')]
+    for (let verify of [false, true]) {
+        for (let rules of [undefined, null, []]) {
+            let plan = r.preparerPlan({ rules, ignored, verify, servis, liens: ['resourcepacks'] })
+            // le chemin exact n'est pas dans ignored : checkBundle compare donc son sha1 et le retélécharge
+            assert.deepStrictEqual(plan.ignored, ignored)
+            assert.ok(!plan.ignored.includes('resourcepacks/Itoria.zip'))
+            assert.deepEqual(plan.candidats, [])
+            assert.deepEqual(plan.deposesAttendus, [])
+            assert.ok(plan.avertissements.some(texte => texte.includes('comme en 2.0.0')))
+        }
+    }
+    // avec une règle, le gel est conservé : la passe ne peut pas copier le fichier avant son écrasement
+    let avecRegle = r.preparerPlan({ rules: [{ path: 'options.txt', mode: 'default' }], ignored, verify: true, servis, liens: ['resourcepacks'] })
+    assert.ok(avecRegle.ignored.includes('resourcepacks/Itoria.zip'))
+    assert.ok(avecRegle.avertissements.some(texte => texte.includes('ni écrasés ni mis à jour')))
+})
+
+test('34. decisionSauvegarde : un contenu identique à la dernière copie n\'est pas recopié', () => {
+    let servi = { hash: 'S', size: 100 }
+    let precedent = { hash: 'S', size: 100 }
+    // le mod réécrit le fichier : ni servi ni précédent
+    assert.equal(r.decisionSauvegarde({ tailleLocale: 120, sha1Local: 'M', servi, precedent }), 'copier')
+    assert.equal(r.decisionSauvegarde({ tailleLocale: 120, sha1Local: 'M', servi, precedent, derniereCopie: 'M' }), 'rien')
+    // le joueur a changé le fichier depuis la dernière copie
+    assert.equal(r.decisionSauvegarde({ tailleLocale: 120, sha1Local: 'J', servi, precedent, derniereCopie: 'M' }), 'copier')
+    // avec une copie connue, la taille seule ne suffit plus : il faut le sha1
+    assert.equal(r.decisionSauvegarde({ tailleLocale: 120, servi, precedent }), 'copier')
+    assert.equal(r.decisionSauvegarde({ tailleLocale: 120, servi, precedent, derniereCopie: 'M' }), 'sha1')
+    // le serveur garde la priorité : identique au servi, rien
+    assert.equal(r.decisionSauvegarde({ tailleLocale: 100, sha1Local: 'S', servi, precedent, derniereCopie: 'M' }), 'rien')
 })
