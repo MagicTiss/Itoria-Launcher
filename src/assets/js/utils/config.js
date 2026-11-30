@@ -25,7 +25,16 @@ class Config {
 
     async getInstanceList() {
         let urlInstance = `${url}/instances`
-        let instances = await nodeFetch(urlInstance).then(res => res.json()).catch(err => err)
+        let instances
+        try {
+            let res = await nodeFetch(urlInstance)
+            if (!res.ok) throw new Error(res.statusText)
+            instances = await res.json()
+        } catch (error) {
+            // Une erreur levée, pas une valeur : sinon l'appelant la prend pour une liste d'instances.
+            throw { error: { code: error?.code ?? error?.message, message: 'server not accessible' } }
+        }
+        if (!instances || typeof instances !== 'object') throw { error: { message: 'server not accessible' } }
         let instancesList = []
         instances = Object.entries(instances)
 

@@ -105,7 +105,8 @@ class Settings {
     async setInstance(auth) {
         let configClient = await this.db.readData('configClient')
         let instanceSelect = configClient.instance_select
-        let instancesList = await config.getInstanceList()
+        // Serveur injoignable : aucune instance à contrôler, le compte est quand même enregistré.
+        let instancesList = await config.getInstanceList().catch(() => [])
 
         for (let instance of instancesList) {
             if (instance.whitelistActive) {

@@ -64,6 +64,11 @@ jobs:
         run: npm ci
         shell: bash
 
+      # Les règles de fichiers d'instance et le contrat avec minecraft-java-core : pas de build si un test échoue.
+      - name: Test
+        run: npm test
+        shell: bash
+
       - name: Build
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

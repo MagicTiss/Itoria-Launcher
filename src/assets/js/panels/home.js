@@ -6,6 +6,7 @@ import { config, database, logger, changePanel, appdata, setStatus, pkg, popup }
 import { escapeHTML, sanitizeHTML, openExternalLink } from '../utils/html.js'
 
 const { Launch } = require('minecraft-java-core')
+const { preparerLancement, erreurLibFatale } = require('./assets/js/synchro/synchro.js')
 const { shell, ipcRenderer } = require('electron')
 
 class Home {
@@ -169,7 +170,17 @@ class Home {
     async instancesSelect() {
         let configClient = await this.db.readData('configClient')
         let auth = await this.db.readData('accounts', configClient.account_selected)
-        let instancesList = await config.getInstanceList()
+        let instancesList
+        try {
+            instancesList = await config.getInstanceList()
+        } catch (err) {
+            // Serveur injoignable : l'accueil reste utilisable, et le bouton Jouer dira pourquoi il ne lance rien.
+            console.error(err)
+            document.querySelector('.server-status-name').textContent = 'Serveur injoignable'
+            setStatus()
+            document.querySelector('.play-instance').addEventListener('click', () => this.startGame())
+            return
+        }
         let instanceSelect = instancesList.find(i => i.name == configClient?.instance_select) ? configClient?.instance_select : null
 
         let instanceBTN = document.querySelector('.play-instance')
@@ -239,63 +250,87 @@ class Home {
     }
 
     async startGame() {
-        let launch = new Launch()
-        let configClient = await this.db.readData('configClient')
-        let instance = await config.getInstanceList()
-        let authenticator = await this.db.readData('accounts', configClient.account_selected)
-        let options = instance.find(i => i.name == (this.selectedInstance ?? configClient.instance_select))
+        // Verrou posé avant le premier await : un double clic ne lance pas deux préparations.
+        if (this.lancementEnCours) return
+        this.lancementEnCours = true
 
         let playInstanceBTN = document.querySelector('.play-instance')
         let infoStartingBOX = document.querySelector('.info-starting-game')
         let infoStarting = document.querySelector(".info-starting-game-text")
         let progressBar = document.querySelector('.progress-bar')
 
-        let opt = {
-            url: options.url,
-            authenticator: authenticator,
-            timeout: 10000,
-            path: `${await appdata()}/${process.platform == 'darwin' ? this.config.dataDirectory : `.${this.config.dataDirectory}`}`,
-            instance: options.name,
-            version: options.loader.minecraft_version,
-            detached: configClient.launcher_config.closeLauncher == "close-all" ? false : true,
-            downloadFileMultiple: configClient.launcher_config.download_multi,
-            intelEnabledMac: configClient.launcher_config.intelEnabledMac,
-
-            loader: {
-                type: options.loader.loader_type,
-                build: options.loader.loader_version,
-                enable: options.loader.loader_type == 'none' ? false : true
-            },
-
-            verify: options.verify,
-
-            ignored: [...options.ignored],
-
-            java: {
-                path: configClient.java_config.java_path,
-            },
-
-            JVM_ARGS:  options.jvm_args ? options.jvm_args : [],
-            GAME_ARGS: options.game_args ? options.game_args : [],
-
-            screen: {
-                width: configClient.game_config.screen_size.width,
-                height: configClient.game_config.screen_size.height
-            },
-
-            memory: {
-                min: `${configClient.java_config.java_memory.min * 1024}M`,
-                max: `${configClient.java_config.java_memory.max * 1024}M`
-            }
-        }
-
-        launch.Launch(opt);
-
         playInstanceBTN.style.display = "none"
         document.querySelector('.instance-popup').style.pointerEvents = "none"
         infoStartingBOX.style.display = "block"
         progressBar.style.display = "";
+        infoStarting.innerHTML = `Préparation des fichiers…`
         ipcRenderer.send('main-window-progress-load')
+
+        let configClient
+        // Remet l'accueil dans l'état d'avant le clic.
+        const retablir = () => {
+            if (configClient?.launcher_config?.closeLauncher == 'close-launcher') {
+                ipcRenderer.send("main-window-show")
+            };
+            ipcRenderer.send('main-window-progress-reset')
+            infoStartingBOX.style.display = "none"
+            playInstanceBTN.style.display = "flex"
+            document.querySelector('.instance-popup').style.pointerEvents = ""
+            infoStarting.innerHTML = `Vérification`
+            this.lancementEnCours = false
+        }
+        const annuler = (title, content) => {
+            new popup().openPopup({ title, content, color: 'red', options: true })
+            retablir()
+        }
+
+        let authenticator, options
+        try {
+            configClient = await this.db.readData('configClient')
+            let instance = await config.getInstanceList()
+            authenticator = await this.db.readData('accounts', configClient.account_selected)
+            options = instance.find(i => i.name == (this.selectedInstance ?? configClient.instance_select))
+        } catch (err) {
+            console.error(err)
+        }
+        if (!options) return annuler('Lancement annulé', 'Serveur injoignable. Aucun fichier n\'a été modifié.')
+
+        let launch, opt, session
+        try {
+            launch = new Launch()
+            opt = await this.optionsLancement(options, configClient, authenticator)
+        } catch (err) {
+            console.error(err)
+            return annuler('Lancement annulé', 'Erreur pendant la préparation du lancement. Aucun fichier n\'a été modifié.')
+        }
+
+        // Passe de préparation : règles par chemin, sauvegardes, gardes (voir synchro/synchro.js).
+        try {
+            ({ opt, session } = await preparerLancement({ opt, bloc: options, versionLauncher: pkg.version }))
+        } catch (e) {
+            console.error(e)
+            return annuler('Lancement annulé', e.message)
+        }
+
+        // La lib lance son travail sans l'attendre : hors ligne, son échec n'arrive que par un rejet non géré.
+        const surRejet = () => {
+            session.terminer('erreur').catch(console.error)
+            annuler('Erreur', 'Lancement interrompu : le serveur ou Internet est injoignable.')
+        }
+        window.addEventListener('unhandledrejection', surRejet, { once: true })
+
+        // Tous les écouteurs sont posés avant launch.Launch(opt), appelé à la fin : la lib peut émettre
+        // 'error' de façon synchrone (compte introuvable), et sans écouteur ce serait un rejet non géré.
+
+        // Enregistré en premier : au premier 'data', la lib a fini ses fichiers et va lancer Java.
+        let premierData = true
+        launch.on('data', () => {
+            if (!premierData) return
+            premierData = false
+            window.removeEventListener('unhandledrejection', surRejet)
+            session.avantJava()
+            session.terminer('lance').catch(console.error)
+        })
 
         launch.on('extract', extract => {
             ipcRenderer.send('main-window-progress-load')
@@ -346,39 +381,88 @@ class Home {
         })
 
         launch.on('close', code => {
-            if (configClient.launcher_config.closeLauncher == 'close-launcher') {
-                ipcRenderer.send("main-window-show")
-            };
-            ipcRenderer.send('main-window-progress-reset')
-            infoStartingBOX.style.display = "none"
-            playInstanceBTN.style.display = "flex"
-            document.querySelector('.instance-popup').style.pointerEvents = ""
-            infoStarting.innerHTML = `Vérification`
+            window.removeEventListener('unhandledrejection', surRejet)
+            retablir()
             new logger(pkg.name, '#7289da');
             console.log('Close');
         });
 
         launch.on('error', err => {
+            session.noterErreur(err)
+            session.terminer('erreur').catch(console.error)
+            console.log(err);
+
+            // Un seul fichier en échec : la lib continue ses téléchargements puis lance Java. Le verrou
+            // reste posé et le bouton Jouer caché, sinon un second lancement toucherait aux fichiers que
+            // la lib écrit encore. La suite arrive par 'data' puis 'close', par une erreur fatale ou par surRejet.
+            if (!erreurLibFatale(err)) {
+                new popup().openPopup({
+                    title: 'Erreur de téléchargement',
+                    content: `Un fichier n'a pas pu être téléchargé (${err?.message ?? err}). Le lancement continue.`,
+                    color: 'red',
+                    options: true
+                })
+                return
+            }
+
+            // Erreur fatale : la lib s'arrête là.
+            window.removeEventListener('unhandledrejection', surRejet)
             let popupError = new popup()
 
             popupError.openPopup({
                 title: 'Erreur',
-                content: err.error,
+                content: typeof err.error === 'string' ? err.error : (err.error?.message ?? 'Erreur pendant le lancement.'),
                 color: 'red',
                 options: true
             })
 
-            if (configClient.launcher_config.closeLauncher == 'close-launcher') {
-                ipcRenderer.send("main-window-show")
-            };
-            ipcRenderer.send('main-window-progress-reset')
-            infoStartingBOX.style.display = "none"
-            playInstanceBTN.style.display = "flex"
-            document.querySelector('.instance-popup').style.pointerEvents = ""
-            infoStarting.innerHTML = `Vérification`
+            retablir()
             new logger(pkg.name, '#7289da');
-            console.log(err);
         });
+
+        launch.Launch(opt);
+    }
+
+    // Options passées à minecraft-java-core pour l'instance choisie.
+    async optionsLancement(options, configClient, authenticator) {
+        return {
+            url: options.url,
+            authenticator: authenticator,
+            timeout: 10000,
+            path: `${await appdata()}/${process.platform == 'darwin' ? this.config.dataDirectory : `.${this.config.dataDirectory}`}`,
+            instance: options.name,
+            version: options.loader.minecraft_version,
+            detached: configClient.launcher_config.closeLauncher == "close-all" ? false : true,
+            downloadFileMultiple: configClient.launcher_config.download_multi,
+            intelEnabledMac: configClient.launcher_config.intelEnabledMac,
+
+            loader: {
+                type: options.loader.loader_type,
+                build: options.loader.loader_version,
+                enable: options.loader.loader_type == 'none' ? false : true
+            },
+
+            verify: options.verify,
+
+            ignored: [...options.ignored],
+
+            java: {
+                path: configClient.java_config.java_path,
+            },
+
+            JVM_ARGS:  options.jvm_args ? options.jvm_args : [],
+            GAME_ARGS: options.game_args ? options.game_args : [],
+
+            screen: {
+                width: configClient.game_config.screen_size.width,
+                height: configClient.game_config.screen_size.height
+            },
+
+            memory: {
+                min: `${configClient.java_config.java_memory.min * 1024}M`,
+                max: `${configClient.java_config.java_memory.max * 1024}M`
+            }
+        }
     }
 
     getdate(e) {

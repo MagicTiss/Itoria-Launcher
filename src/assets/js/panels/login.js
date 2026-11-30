@@ -195,7 +195,8 @@ class Login {
         let configClient = await this.db.readData('configClient');
         let account = await this.db.createData('accounts', connectionData)
         let instanceSelect = configClient.instance_select
-        let instancesList = await config.getInstanceList()
+        // Serveur injoignable : aucune instance à contrôler, le compte est quand même enregistré.
+        let instancesList = await config.getInstanceList().catch(() => [])
         configClient.account_selected = account.ID;
 
         for (let instance of instancesList) {
