@@ -7,7 +7,7 @@ const { ipcRenderer, shell } = require('electron');
 const pkg = require('../package.json');
 const os = require('os');
 import { config, database } from './utils.js';
-import { sanitizeHTML } from './utils/html.js';
+import { sanitizeHTML, escapeHTML } from './utils/html.js';
 const nodeFetch = require("node-fetch");
 
 
@@ -55,7 +55,7 @@ class Splash {
         this.setStatus(`Recherche de mise à jour...`);
 
         ipcRenderer.invoke('update-app').then().catch(err => {
-            return this.shutdown(`erreur lors de la recherche de mise à jour :<br>${err.message}`);
+            return this.shutdown(`erreur lors de la recherche de mise à jour :<br>${escapeHTML(err.message)}`);
         });
 
         ipcRenderer.on('updateAvailable', () => {
@@ -68,7 +68,7 @@ class Splash {
         })
 
         ipcRenderer.on('error', (event, err) => {
-            if (err) return this.shutdown(`${err.message}`);
+            if (err) return this.shutdown(escapeHTML(err.message));
         })
 
         ipcRenderer.on('download-progress', (event, progress) => {
@@ -92,26 +92,30 @@ class Splash {
     }
 
     async dowloadUpdate() {
-        const repoURL = pkg.repository.url.replace("git+", "").replace(".git", "").replace("https://github.com/", "").split("/");
-        const githubAPI = await nodeFetch('https://api.github.com').then(res => res.json()).catch(err => err);
-
-        const githubAPIRepoURL = githubAPI.repository_url.replace("{owner}", repoURL[0]).replace("{repo}", repoURL[1]);
-        const githubAPIRepo = await nodeFetch(githubAPIRepoURL).then(res => res.json()).catch(err => err);
-
-        const releases_url = await nodeFetch(githubAPIRepo.releases_url.replace("{/id}", '')).then(res => res.json()).catch(err => err);
-        const latestRelease = releases_url[0].assets;
+        // Release marquée « latest » sur GitHub. La liste complète est triée par date du commit du tag,
+        // pas par date de publication : un vieux tag y faisait proposer une ancienne version.
+        const [owner, repo] = pkg.repository.url.replace("git+", "").replace(".git", "").replace("https://github.com/", "").split("/");
+        const release = await nodeFetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`)
+            .then(res => res.ok ? res.json() : null).catch(() => null);
+        const latestRelease = Array.isArray(release?.assets) ? release.assets : [];
         let latest;
 
         if (os.platform() == 'darwin') latest = this.getLatestReleaseForOS('mac', '.dmg', latestRelease);
         else if (os.platform() == 'linux') latest = this.getLatestReleaseForOS('linux', '.appimage', latestRelease);
 
 
-        this.setStatus(`Mise à jour disponible !<br><div class="download-update">Télécharger</div>`);
-        document.querySelector(".download-update").addEventListener("click", () => {
+        // Le bouton est construit en DOM : setStatus nettoie son texte et retirerait la classe d'un <div>.
+        this.setStatus(`Mise à jour disponible !`);
+        let bouton = document.createElement('div');
+        bouton.className = 'download-update';
+        bouton.textContent = 'Télécharger';
+        bouton.addEventListener("click", () => {
             // Sans fichier trouvé pour ce système, on ouvre la page des releases.
             shell.openExternal(latest?.browser_download_url ?? 'https://github.com/MagicTiss/Itoria-Launcher/releases/latest');
             return this.shutdown("Téléchargement en cours...");
         });
+        this.message.appendChild(document.createElement('br'));
+        this.message.appendChild(bouton);
     }
 
 
