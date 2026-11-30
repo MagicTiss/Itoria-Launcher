@@ -103,12 +103,13 @@ class Splash {
         let latest;
 
         if (os.platform() == 'darwin') latest = this.getLatestReleaseForOS('mac', '.dmg', latestRelease);
-        else if (os == 'linux') latest = this.getLatestReleaseForOS('linux', '.appimage', latestRelease);
+        else if (os.platform() == 'linux') latest = this.getLatestReleaseForOS('linux', '.appimage', latestRelease);
 
 
         this.setStatus(`Mise à jour disponible !<br><div class="download-update">Télécharger</div>`);
         document.querySelector(".download-update").addEventListener("click", () => {
-            shell.openExternal(latest.browser_download_url);
+            // Sans fichier trouvé pour ce système, on ouvre la page des releases.
+            shell.openExternal(latest?.browser_download_url ?? 'https://github.com/MagicTiss/Itoria-Launcher/releases/latest');
             return this.shutdown("Téléchargement en cours...");
         });
     }
