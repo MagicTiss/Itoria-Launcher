@@ -16,12 +16,23 @@ jobs:
       - name: Get version
         run: echo "version=$(jq -r .version package.json)" >> $GITHUB_ENV
 
+      # Un tag de version déjà posé sur un autre commit ferait une release dont le tag
+      # et l'archive des sources ne correspondent pas aux fichiers construits.
+      - name: Check version tag
+        run: |
+          remote=$(git ls-remote --tags origin | awk -v t="refs/tags/${version}" '$2==t"^{}"{p=$1} $2==t{d=$1} END{print (p ? p : d)}')
+          if [ -n "$remote" ] && [ "$remote" != "$GITHUB_SHA" ]; then
+            echo "::error::Le tag ${version} existe déjà sur un autre commit (${remote}). Changer la version dans package.json avant de pousser."
+            exit 1
+          fi
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ env.version }}
+          target_commitish: ${{ github.sha }}
           name: release ${{ env.version }}
           draft: false
           prerelease: ${{ contains(env.version, 'beta') || contains(env.version, 'alpha') }}
