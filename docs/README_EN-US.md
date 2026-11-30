@@ -1,117 +1,28 @@
-<p align="center"><img src="images/icon/icon.png" alt="icon-launcher"></p>
+<p align="center"><img src="../src/assets/images/icon/itoria-instance.png" alt="Itoria" width="160"></p>
 
-<h1 align="center">CraftLaunch</h1>
+<h1 align="center">Itoria Launcher</h1>
 
-#### [<p align="center">]() *(A powerful and efficient minecraft launcher based on electron)*
-[<p align="center">]()
-![GitHub all releases](https://img.shields.io/github/downloads/luuxis/Selvania-Launcher/total?style=for-the-badge)
-![Discord](https://img.shields.io/discord/819729377650278420?style=for-the-badge)
-![GitHub package.json version](https://img.shields.io/github/package-json/v/luuxis/Selvania-Launcher?style=for-the-badge)
-[<p align="center">]()
-![GitHub forks](https://img.shields.io/github/forks/luuxis/Selvania-Launcher?style=for-the-badge)
-![GitHub Repo stars](https://img.shields.io/github/stars/luuxis/Selvania-Launcher?style=for-the-badge)
+<p align="center">The official Minecraft launcher of the <b>Itoria</b> server. The main README is in French: <a href="README.md">README.md</a>.</p>
 
-#### *<p align="center">Return to the original documentation by clicking [Here](README.md).</p>*
+<p align="center">
+    <a href="https://discord.gg/pngTpWrAC9"><b>Discord</b></a> ·
+    <a href="https://magictiss.com"><b>Website</b></a> ·
+    <a href="https://www.youtube.com/c/MagicTiss"><b>YouTube</b></a> ·
+    <a href="https://www.twitch.tv/magictiss"><b>Twitch</b></a> ·
+    <a href="https://www.tiktok.com/@magictiss"><b>TikTok</b></a>
+</p>
 
----
-### **<ins><p align="center">Terms of use :</p>**
-- To use the code you must fork the project
-- To use the code your code must always be public
+## Download
 
----
+| System | File |
+| --- | --- |
+| Windows (64-bit) | [Itoria-Launcher-win-x64.exe](https://github.com/MagicTiss/Itoria-Launcher/releases/latest/download/Itoria-Launcher-win-x64.exe) |
+| Windows (ARM) | [Itoria-Launcher-win-arm64.exe](https://github.com/MagicTiss/Itoria-Launcher/releases/latest/download/Itoria-Launcher-win-arm64.exe) |
+| macOS (Intel and Apple Silicon) | [Itoria-Launcher-mac-universal.dmg](https://github.com/MagicTiss/Itoria-Launcher/releases/latest/download/Itoria-Launcher-mac-universal.dmg) |
+| Linux (64-bit) | [Itoria-Launcher-linux-x86_64.AppImage](https://github.com/MagicTiss/Itoria-Launcher/releases/latest/download/Itoria-Launcher-linux-x86_64.AppImage) |
 
-### **<ins><p align="center">Screenshots :</p>**
+The launcher is not code-signed: on first install, Windows and macOS show a warning you have to bypass once.
 
-<img src="images/3.png" alt="screenshot3"><p align="center"> *Main page*
+## Credits and license
 
-&nbsp;
-
-<img src="images/4.png" alt="screenshot4"><p align="center"> *Skin management page*
-
-&nbsp;
-<img src="images/5.png" alt="screenshot5"><p align="center"> *Account management page*
-
-&nbsp;
-<img src="images/1.png" alt="screenshot8"><p align="center"> *Login page*
-
----
-
-### **<ins><p align="center">Launcher features:</p>**
-
-- ✅ Automatic updates via github.
-
-- 🔴 Option to put the launcher under maintenance.
-
-- 🔒 Microsoft Authentication.
-
-- 🏴‍☠️ Crack Authentication.
-
-- ⛏️ Supports all versions of Minecraft 1.0 > 1.19.x (Forge, Fabric etc).
-
-- 📦 Supports Forge and Fabric modded versions (Not MCPs)
- 
-- 📰 News feed natively integrated into the launcher.
-
-- 🚹 Skin manager.
-
-- ⚙️ Intuitive settings management, including a Java control panel.
-
-- 🟢 Full server status.
-
-     - Operational or offline.
-    
-     - Number of connected players.
-
-- ☕ Automatic Java installation.
-
-     - If you have installed an incompatible version of Java, we will install the correct one for you.
-    
-     - You don't need to have Java installed to run the launcher.
-
-This is not an exhaustive list. Install the launcher to see all it can do!
-
-Do you like the project? Leave a ⭐ star on the repository!
-
----
-
-### **<ins><p align="center">Vdo you need help making your own launcher? :</p>**
-
-- Here is the [Wiki](./wiki_EN-US.md) specially written to guide you step by step in creating your launcher.
-
----
-### **<ins><p align="center">Download:</p>**
-
-You can download the launcher from [GitHub Releases](https://github.com/luuxis/Selvania-Launcher/releases).
-
-Supported platforms:
-
-- Windows 
-- Linux
-- MacOS
-
-If you are downloading from Releases, select the installer for your system.
-
- Platforme | Fichier |
-| -------- | ---- |
-| Windows x64 | `Selvania-Launcher-win-x64.exe ` |
-| macOS x64 | `Selvania-Launcher-mac-x64.dmg` |
-| macOS arm64 | `Selvania-Launcher-mac-arm64.dmg` |
-| Linux x64 | `Selvania-Launcher-linux-x86_64.AppImage` |
-
----
-
-<br>
-
-If you like this project and want to help develop it, you can donate to us on [Paypal](https://www.paypal.me/luuxiss).
-
-If you have any questions, problems or suggestions, feel free to join our discord:
-
-<br>
-
-[<p align="center"><img src="https://discordapp.com/api/guilds/819729377650278420/embed.png?style=banner2" alt="discord">](https://discord.gg/e9q7Yr2cuQ) 
----
-
-<br>
-<br>
-
-[<p align="center">]() *Readme by [@Fefe_du_973](https://github.com/Fefedu973)*  </p>
+Itoria Launcher is a fork of [Selvania Launcher](https://github.com/luuxis/Selvania-Launcher) by **Luuxis**, under the *Luuxis License v1.0* (see [LICENSE.md](../LICENSE.md)).

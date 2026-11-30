@@ -1,82 +1,75 @@
-<p align="center"><img src="../src/assets/images/icon/icon.png" alt="icon-launcher"></p>
+<p align="center"><img src="../src/assets/images/icon/itoria-instance.png" alt="Itoria" width="160"></p>
 
-<h1 align="center">Selvania Launcher</h1>
+<h1 align="center">Itoria Launcher</h1>
 
-[<p align="center">]()
-![GitHub all releases](https://img.shields.io/github/downloads/luuxis/Selvania-Launcher/total?style=for-the-badge)
-![Discord](https://img.shields.io/discord/819729377650278420?style=for-the-badge)
-![GitHub package.json version](https://img.shields.io/github/package-json/v/luuxis/Selvania-Launcher?style=for-the-badge)
-[<p align="center">]()
-![GitHub forks](https://img.shields.io/github/forks/luuxis/Selvania-Launcher?style=for-the-badge)
-![GitHub Repo stars](https://img.shields.io/github/stars/luuxis/Selvania-Launcher?style=for-the-badge)
+<p align="center">Le launcher Minecraft officiel du serveur <b>Itoria</b> : il installe les modpacks, les tient à jour et lance le jeu en un clic.</p>
 
 <p align="center">
-    <a href="http://discord.luuxis.fr">
-        <img src="https://invidget.switchblade.xyz/e9q7Yr2cuQ">
-    </a>
+    <a href="https://github.com/MagicTiss/Itoria-Launcher/releases/latest"><img src="https://img.shields.io/github/v/release/MagicTiss/Itoria-Launcher?style=for-the-badge&label=version" alt="Dernière version"></a>
+    <a href="https://github.com/MagicTiss/Itoria-Launcher/releases"><img src="https://img.shields.io/github/downloads/MagicTiss/Itoria-Launcher/total?style=for-the-badge&label=t%C3%A9l%C3%A9chargements" alt="Téléchargements"></a>
+</p>
+
+<p align="center">
+    <a href="https://discord.gg/pngTpWrAC9"><b>Discord</b></a> ·
+    <a href="https://magictiss.com"><b>Site web</b></a> ·
+    <a href="https://www.youtube.com/c/MagicTiss"><b>YouTube</b></a> ·
+    <a href="https://www.twitch.tv/magictiss"><b>Twitch</b></a> ·
+    <a href="https://www.tiktok.com/@magictiss"><b>TikTok</b></a>
 </p>
 
 ---
-📝 Licence : Luuxis License v1.0 (voir fichier LICENSE pour les détails en FR/EN)
----
-### **<ins><p align="center">Conditions d'utilisation:</p>**
-- Pour utiliser le code vous devez faire un fork du projet.
-- Pour utiliser le code votre code doit tout le temps être public.
-- Pour utiliser le code toute mention originale de la licence doit être gardé.
-- Pour utiliser le code vous devez garder la licence originale.
----
 
-### **<ins><p align="center">Fonctionnalitées du launcher :</p>**
+## Télécharger
 
-- ✅ Mise à jour automatiques via github.
+Téléchargez l'installateur de votre système (toujours la dernière version) :
 
-- 🔴 Option pour mettre le launcher en maintenance.
+| Système | Fichier |
+| --- | --- |
+| Windows (64 bits) | [Itoria-Launcher-win-x64.exe](https://github.com/MagicTiss/Itoria-Launcher/releases/latest/download/Itoria-Launcher-win-x64.exe) |
+| Windows (ARM) | [Itoria-Launcher-win-arm64.exe](https://github.com/MagicTiss/Itoria-Launcher/releases/latest/download/Itoria-Launcher-win-arm64.exe) |
+| macOS (Intel et Apple Silicon) | [Itoria-Launcher-mac-universal.dmg](https://github.com/MagicTiss/Itoria-Launcher/releases/latest/download/Itoria-Launcher-mac-universal.dmg) |
+| Linux (64 bits) | [Itoria-Launcher-linux-x86_64.AppImage](https://github.com/MagicTiss/Itoria-Launcher/releases/latest/download/Itoria-Launcher-linux-x86_64.AppImage) |
 
-- 🔒 Authentification Microsoft.
+Toutes les versions : [page des releases](https://github.com/MagicTiss/Itoria-Launcher/releases).
 
-- ⛏️ Supporte toutes versions de Minecraft 1.0 > latest.
+### Premier lancement
 
-- 📦 Supporte les version moddées Forge, NeoForge, LegacyFabric, FabricMC et Quilt
+Le launcher n'est pas signé numériquement, votre système vous prévient donc à l'installation :
 
-- 📰 Fil d'actualité intégré nativement au launcher.
+- **Windows** : sur l'écran « Windows a protégé votre ordinateur », cliquez sur *Informations complémentaires*, puis *Exécuter quand même*.
+- **macOS** : ouvrez le fichier, puis allez dans *Réglages Système → Confidentialité et sécurité* et cliquez sur *Ouvrir quand même*.
+- **Linux** : rendez le fichier exécutable (`chmod +x Itoria-Launcher-linux-x86_64.AppImage`), puis lancez-le.
 
-- ⚙️ Gestion intuitive des paramètres, y compris un panneau de configuration Java.
+Ensuite, le launcher se met à jour tout seul sous Windows. Sous macOS et Linux, il vous propose de télécharger la nouvelle version.
 
-- 🟢 Statut serveur complet.
+## Ce que fait le launcher
 
-    - Opérationnel ou hors ligne.
-    
-    - Nombres de joueurs connectés.
+- Connexion avec votre compte Microsoft.
+- Choix de l'instance (Itoria, Survie Cobblemon…) dans le carrousel de l'accueil, avec l'état du serveur et le nombre de joueurs.
+- Installation et mise à jour automatique des mods, de Java et de Minecraft.
+- Actualités du serveur et radio Morioh intégrée.
+- Réglages : mémoire, Java, résolution, thème, comportement à la fermeture.
 
-- ☕ Installation de Java automatique.
+## Besoin d'aide ?
 
-    - Si vous avez installé une version incompatible de Java, nous installerons la bonne pour vous.
-    
-    - Vous n'avez pas besoin d'avoir Java installé pour exécuter le launcher.
-
-Ce n'est pas une liste exhaustive. Installez le launcher pour voir tout ce qu'il peut faire !
-
-Vous aimez le projet ? Laissez une étoile ⭐ sur le repo !
+Passez sur le [Discord d'Itoria](https://discord.gg/pngTpWrAC9).
 
 ---
 
-### **<ins><p align="center">Téléchargement :</p>**
+## Pour les développeurs
 
-Vous pouvez télécharger le launcher à partir des [Releases GitHub](../../../releases).
+```bash
+npm ci
+npm start        # lance le launcher en mode développement (données dans ./data)
+npm run build    # construit les installateurs dans ./dist
+```
 
-Plateformes supportées :
+Chaque version publiée sur `master` est construite par GitHub Actions pour Windows, macOS et Linux.
 
-- Windows 
-- Linux
-- MacOS
+## Crédits et licence
 
-Si vous téléchargez à partir des Releases, sélectionnez le programme d'installation de votre système.
+Itoria Launcher est un fork de [Selvania Launcher](https://github.com/luuxis/Selvania-Launcher) de **Luuxis**, distribué sous la licence *Luuxis License v1.0* (voir [LICENSE.md](../LICENSE.md)) :
 
- Plateforme | Fichier |
-| -------- | ---- |
-| Windows x64 | `Selvania-Launcher-win-x64.exe ` |
-| macOS x64 | `Selvania-Launcher-mac-x64.dmg` |
-| macOS arm64 | `Selvania-Launcher-mac-arm64.dmg` |
-| Linux x64 | `Selvania-Launcher-linux-x86_64.AppImage` |
-
----
+- le code doit rester public ;
+- les mentions originales de la licence doivent être conservées ;
+- aucun usage commercial du code.
