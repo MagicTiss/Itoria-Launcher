@@ -552,3 +552,35 @@
     border: 2px solid var(--v2-accent);
     background: rgba(61, 220, 132, .12);
 }
+/* Itoria : choix du Java sur Mac Apple Silicon (mêmes boutons que .close-btn, classes séparées
+   pour ne pas se mêler au choix de fermeture du launcher). */
+.mac-java-section {
+    display: none;
+}
+
+.mac-java-section.visible {
+    display: block;
+}
+
+.mac-java-btn {
+    font-size: 0.9rem;
+    font-weight: 700;
+    width: 190px;
+    text-align: center;
+    border: 2px solid var(--v2-text-dim);
+    border-radius: 14px;
+    padding: 0.9rem 0.6rem;
+    cursor: pointer;
+    user-select: none;
+    color: var(--v2-text);
+    transition: all .15s;
+}
+
+.mac-java-btn:hover {
+    background: var(--v2-soft-hover);
+}
+
+.mac-java-btn.actif {
+    border: 2px solid var(--v2-accent);
+    background: rgba(61, 220, 132, .12);
+}

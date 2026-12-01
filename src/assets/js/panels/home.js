@@ -8,6 +8,7 @@ import { escapeHTML, sanitizeHTML, openExternalLink } from '../utils/html.js'
 const { Launch } = require('minecraft-java-core')
 const { preparerLancement, erreurLibFatale } = require('./assets/js/synchro/synchro.js')
 const { choisirInstance, instanceAutorisee } = require('./assets/js/utils/instances.js')
+const { javaIntelSurMac } = require('./assets/js/utils/java.js')
 const { shell, ipcRenderer } = require('electron')
 
 class Home {
@@ -479,7 +480,8 @@ class Home {
             version: options.loader.minecraft_version,
             detached: configClient.launcher_config.closeLauncher == "close-all" ? false : true,
             downloadFileMultiple: configClient.launcher_config.download_multi,
-            intelEnabledMac: configClient.launcher_config.intelEnabledMac,
+            // Java sur Mac Apple Silicon : choix du joueur (Paramètres > Java), natif par défaut quand la version a ses natifs arm64.
+            intelEnabledMac: javaIntelSurMac(options.loader.minecraft_version, configClient.java_config?.mac_java),
 
             loader: {
                 type: options.loader.loader_type,

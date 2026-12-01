@@ -6,6 +6,7 @@
 import { changePanel, accountSelect, database, Slider, config, setStatus, popup, appdata, setBackground } from '../utils.js'
 const { ipcRenderer } = require('electron');
 const os = require('os');
+const { choixJavaMac, estMacAppleSilicon } = require('./assets/js/utils/java.js');
 
 class Settings {
     static id = "settings";
@@ -16,6 +17,7 @@ class Settings {
         this.accounts()
         this.ram()
         this.javaPath()
+        this.javaMac()
         this.resolution()
         this.launcher()
     }
@@ -160,6 +162,26 @@ class Settings {
             config.java_config.java_memory = { min: min, max: max };
             this.db.updateData('configClient', config);
         });
+    }
+
+    // Itoria : Java natif ou Intel sur Mac Apple Silicon (lu au lancement par home.js).
+    async javaMac() {
+        if (!estMacAppleSilicon()) return
+        document.querySelector('.mac-java-section').classList.add('visible')
+        let boutons = [...document.querySelectorAll('.mac-java-btn')]
+        let afficher = choix => boutons.forEach(b => b.classList.toggle('actif', b.dataset.choix === choix))
+        let configClient = await this.db.readData('configClient')
+        afficher(choixJavaMac(configClient?.java_config?.mac_java))
+
+        document.querySelector('.mac-java-box').addEventListener('click', async e => {
+            let bouton = e.target.closest('.mac-java-btn')
+            if (!bouton || bouton.classList.contains('actif')) return
+            let choix = choixJavaMac(bouton.dataset.choix)
+            let configClient = await this.db.readData('configClient')
+            configClient.java_config = { ...(configClient.java_config || {}), mac_java: choix }
+            await this.db.updateData('configClient', configClient)
+            afficher(choix)
+        })
     }
 
     async javaPath() {
