@@ -4,6 +4,8 @@
  */
 import { config, database, logger, changePanel, appdata, setStatus, pkg, popup } from '../utils.js'
 import { escapeHTML, sanitizeHTML, openExternalLink } from '../utils/html.js'
+import FenetreRapport from '../utils/fenetre-rapport.js'
+const { ajouterAuTampon, plantageDepuis } = require('./assets/js/utils/rapport.js')
 
 const { Launch } = require('minecraft-java-core')
 const { preparerLancement, erreurLibFatale } = require('./assets/js/synchro/synchro.js')
@@ -22,6 +24,54 @@ class Home {
         this.playerInfos()
         this.radioPlayer()
         document.querySelector('.settings-btn').addEventListener('click', e => changePanel('settings'))
+        this.brancherRapport()
+    }
+
+    // « Signaler un problème » : la fenêtre lit les journaux en local, elle marche hors ligne et pendant une partie.
+    // Une erreur ici ne doit jamais empêcher l'accueil de fonctionner.
+    brancherRapport() {
+        try {
+            this.consoleTampon = null
+            this.fenetreRapport = new FenetreRapport({
+                db: this.db,
+                pkg,
+                dossierDonnees: () => this.dossierDonnees(),
+                instanceActive: () => this.selectedInstance,
+                instances: () => this.instancesList,
+                consoleTampon: () => this.consoleTampon
+            })
+            document.querySelector('.rapport-btn').addEventListener('click', () => this.fenetreRapport.ouvrir())
+            document.querySelector('.rapport-invitation-ouvrir').addEventListener('click', () => {
+                this.masquerInvitation()
+                this.fenetreRapport.ouvrir(this.instanceInvitation)
+            })
+            document.querySelector('.rapport-invitation-fermer').addEventListener('click', () => this.masquerInvitation())
+        } catch (err) {
+            console.error('[rapport] fenêtre indisponible', err)
+        }
+    }
+
+    masquerInvitation() {
+        let invitation = document.querySelector('.rapport-invitation')
+        if (invitation) invitation.hidden = true
+    }
+
+    // Après la partie : un rapport de plantage ou un hs_err plus récent que le lancement fait apparaître le
+    // bandeau. La lib ne transmet pas le code de sortie de Java ('close' reçoit « Minecraft closed »).
+    async verifierPlantage(instance, depuis) {
+        try {
+            if (!depuis || !(await plantageDepuis(await this.dossierDonnees(), instance, depuis))) return
+            this.instanceInvitation = instance
+            let invitation = document.querySelector('.rapport-invitation')
+            if (invitation) invitation.hidden = false
+        } catch (err) {
+            console.error('[rapport] contrôle du plantage', err)
+        }
+    }
+
+    // Dossier des données du launcher (instances, runtime, itoria-sync).
+    async dossierDonnees() {
+        return `${await appdata()}/${process.platform == 'darwin' ? this.config.dataDirectory : `.${this.config.dataDirectory}`}`
     }
 
     radioPlayer() {
@@ -208,6 +258,7 @@ class Home {
             this.brancherJouer()
             return
         }
+        this.instancesList = instancesList
         let instanceSelect = instancesList.find(i => i.name == configClient?.instance_select) ? configClient?.instance_select : null
 
         let instancePopup = document.querySelector('.instance-popup')
@@ -284,6 +335,8 @@ class Home {
         // Verrou posé avant le premier await : un double clic ne lance pas deux préparations.
         if (this.lancementEnCours) return
         this.lancementEnCours = true
+        this.debutLancement = Date.now()
+        this.masquerInvitation()
 
         let playInstanceBTN = document.querySelector('.play-instance')
         let infoStartingBOX = document.querySelector('.info-starting-game')
@@ -322,6 +375,7 @@ class Home {
             // Borné à 10 s (utils/instances.js) : un serveur muet rend la main à annuler() au lieu de figer l'accueil.
             let instance = await config.getInstanceList()
             listeRecue = true
+            this.instancesList = instance
             // Accueil construit hors ligne : le carrousel, la marque et le statut se font maintenant.
             if (!this.carrouselConstruit) {
                 await this.instancesSelect(instance)
@@ -340,6 +394,9 @@ class Home {
         }
         if (!options && listeRecue) return annuler('Lancement annulé', 'Aucune instance disponible pour ce compte. Aucun fichier n\'a été modifié.')
         if (!options) return annuler('Lancement annulé', 'Serveur injoignable. Aucun fichier n\'a été modifié.')
+
+        // Sortie du jeu gardée en mémoire pour un éventuel signalement (jamais écrite sur le disque).
+        this.consoleTampon = { instance: options.name, debut: Date.now(), lignes: [], octets: 0 }
 
         let launch, opt, session
         try {
@@ -415,6 +472,9 @@ class Home {
         });
 
         launch.on('data', (e) => {
+            try {
+                ajouterAuTampon(this.consoleTampon, e)
+            } catch { }
             progressBar.style.display = "none"
             let radioPlaying = this.radioAudio && !this.radioAudio.paused
             if (configClient.launcher_config.closeLauncher == 'close-launcher' && !radioPlaying) {
@@ -431,6 +491,7 @@ class Home {
             retablir()
             new logger(pkg.name, '#7289da');
             console.log('Close');
+            this.verifierPlantage(options.name, this.debutLancement)
         });
 
         launch.on('error', err => {
@@ -475,7 +536,7 @@ class Home {
             url: options.url,
             authenticator: authenticator,
             timeout: 10000,
-            path: `${await appdata()}/${process.platform == 'darwin' ? this.config.dataDirectory : `.${this.config.dataDirectory}`}`,
+            path: await this.dossierDonnees(),
             instance: options.name,
             version: options.loader.minecraft_version,
             detached: configClient.launcher_config.closeLauncher == "close-all" ? false : true,

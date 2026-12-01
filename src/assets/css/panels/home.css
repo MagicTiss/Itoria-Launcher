@@ -526,3 +526,348 @@
     opacity: 1;
     box-shadow: 0 14px 40px rgba(0, 0, 0, .4);
 }
+/*******************************************************************************
+ *                                                                             *
+ * Signaler un probleme : bouton, bandeau apres plantage, fenetre              *
+ * (affichage par l'attribut hidden, jamais par la classe active)              *
+ *                                                                             *
+ ******************************************************************************/
+
+.home .container {
+    position: relative;
+}
+
+.rapport-fond[hidden],
+.rapport-etape[hidden],
+.rapport-invitation[hidden],
+.rapport-carte [hidden] {
+    display: none !important;
+}
+
+.footer-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.rapport-btn {
+    height: 46px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 12px;
+    background: rgba(14, 14, 18, .5);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font: 600 14px var(--v2-font);
+    cursor: pointer;
+    transition: background .15s;
+}
+
+.rapport-btn:hover {
+    background: rgba(14, 14, 18, .8);
+}
+
+/* Bandeau discret apres un plantage */
+
+.rapport-invitation {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 12px;
+    padding: 6px 8px 6px 14px;
+    border-radius: 12px;
+    background: rgba(14, 14, 18, .6);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font: 600 13px var(--v2-font);
+    min-width: 0;
+}
+
+.rapport-invitation-texte {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.rapport-invitation-ouvrir {
+    border: none;
+    border-radius: 9px;
+    padding: 5px 12px;
+    background: var(--v2-accent);
+    color: var(--v2-accent-contrast);
+    font: 700 13px var(--v2-font);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.rapport-invitation-fermer {
+    border: none;
+    background: none;
+    color: rgba(255, 255, 255, .7);
+    font: 700 18px var(--v2-font);
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+}
+
+.rapport-invitation-fermer:hover {
+    color: #fff;
+}
+
+/* Fenetre */
+
+.rapport-fond {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--v2-scrim);
+    backdrop-filter: blur(4px);
+}
+
+.rapport-carte {
+    width: min(640px, 90%);
+    max-height: 85vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 24px 28px;
+    background: var(--v2-card);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--v2-line);
+    border-radius: 20px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+    color: var(--v2-text);
+    font-family: var(--v2-font);
+    font-weight: 500;
+    text-align: left;
+}
+
+.rapport-carte::-webkit-scrollbar {
+    width: 6px;
+}
+
+.rapport-carte::-webkit-scrollbar-thumb {
+    background: var(--v2-soft-hover);
+    border-radius: 3px;
+}
+
+.rapport-titre {
+    margin: 0 0 12px;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.rapport-texte {
+    margin: 0 0 12px;
+    line-height: 1.5;
+    color: var(--v2-text-soft);
+}
+
+.rapport-champ {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 12px;
+}
+
+.rapport-etiquette {
+    font-weight: 700;
+    color: var(--v2-text);
+    margin-bottom: 4px;
+}
+
+.rapport-aide {
+    font-size: 12.5px;
+    color: var(--v2-text-dim);
+    margin: 2px 0 8px;
+}
+
+.rapport-instance,
+.rapport-description {
+    background: var(--v2-input);
+    color: var(--v2-text);
+    border: 1px solid var(--v2-line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font: 500 14px var(--v2-font);
+}
+
+.rapport-description {
+    resize: vertical;
+    user-select: text;
+}
+
+.rapport-fichiers {
+    list-style: none;
+    margin: 0 0 10px;
+    padding: 0;
+}
+
+.rapport-fichier {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--v2-soft);
+    margin-bottom: 6px;
+}
+
+.rapport-fichier-tete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.rapport-fichier-case,
+.rapport-accord {
+    accent-color: var(--v2-accent);
+    cursor: pointer;
+}
+
+.rapport-fichier-case:disabled {
+    cursor: default;
+}
+
+.rapport-fichier-nom {
+    font-weight: 700;
+}
+
+.rapport-fichier-taille,
+.rapport-fichier-retire {
+    font-size: 12.5px;
+    color: var(--v2-text-dim);
+}
+
+.rapport-fichier-retire {
+    color: var(--v2-danger);
+}
+
+.rapport-fichier-ignore {
+    font-size: 13px;
+    color: var(--v2-text-dim);
+}
+
+.rapport-details summary {
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--v2-accent);
+    margin-top: 4px;
+}
+
+.rapport-apercu {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    height: 40vh;
+    max-height: 40vh;
+    margin-top: 6px;
+    resize: none;
+    background: var(--v2-input);
+    color: var(--v2-text);
+    border: 1px solid var(--v2-line);
+    border-radius: 8px;
+    padding: 8px;
+    font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+    white-space: pre;
+    user-select: text;
+}
+
+.rapport-bilan {
+    margin: 4px 0;
+    font-weight: 700;
+}
+
+.rapport-retires {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: var(--v2-text-soft);
+}
+
+.rapport-alerte,
+.rapport-erreur {
+    color: var(--v2-danger);
+    font-weight: 700;
+}
+
+.rapport-encadre {
+    margin: 10px 0;
+    padding: 10px 12px;
+    border-left: 3px solid var(--v2-accent);
+    border-radius: 8px;
+    background: var(--v2-soft);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--v2-text-soft);
+}
+
+.rapport-consentement {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 12px 0 4px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.rapport-consentement input {
+    margin-top: 4px;
+}
+
+.rapport-dernier-code {
+    font-size: 13px;
+    color: var(--v2-text-dim);
+}
+
+.rapport-dernier-code-valeur {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    user-select: text;
+}
+
+.rapport-code {
+    margin: 4px 0 14px;
+    font: 700 2rem ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: .08em;
+    color: var(--v2-accent);
+    user-select: text;
+}
+
+.rapport-boutons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.rapport-bouton {
+    border: none;
+    border-radius: 11px;
+    padding: 9px 18px;
+    background: var(--v2-soft);
+    color: var(--v2-text);
+    font: 700 14px var(--v2-font);
+    cursor: pointer;
+    transition: background .15s, filter .15s;
+}
+
+.rapport-bouton:hover {
+    background: var(--v2-soft-hover);
+}
+
+.rapport-principal {
+    background: var(--v2-accent);
+    color: var(--v2-accent-contrast);
+}
+
+.rapport-principal:hover {
+    background: var(--v2-accent);
+    filter: brightness(1.08);
+}
+
+.rapport-bouton:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+    filter: none;
+}

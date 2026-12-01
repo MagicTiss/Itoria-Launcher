@@ -38,7 +38,15 @@
                     <div class="player-account-type"></div>
                 </div>
             </div>
-            <div class="settings-btn icon-settings"></div>
+            <div class="rapport-invitation" hidden>
+                <span class="rapport-invitation-texte">Le jeu s'est fermé sur un plantage.</span>
+                <button type="button" class="rapport-invitation-ouvrir">Signaler le problème</button>
+                <button type="button" class="rapport-invitation-fermer" title="Masquer">×</button>
+            </div>
+            <div class="footer-actions">
+                <button type="button" class="rapport-btn" title="Envoyer les journaux du jeu à l'équipe d'Itoria">Signaler un problème</button>
+                <div class="settings-btn icon-settings"></div>
+            </div>
         </div>
     </div>
 
@@ -72,6 +80,72 @@
             </div>
             <input type="range" class="radio-volume" min="0" max="100" value="50">
             <div class="radio-play">▶</div>
+        </div>
+    </div>
+
+    <div class="rapport-fond" hidden>
+        <div class="rapport-carte" role="dialog" aria-modal="true" aria-labelledby="rapport-titre" tabindex="-1">
+            <h2 id="rapport-titre" class="rapport-titre">Signaler un problème</h2>
+
+            <section class="rapport-etape" data-etape="preparation" hidden>
+                <p class="rapport-texte">Préparation du rapport…</p>
+                <div class="rapport-boutons">
+                    <button type="button" class="rapport-bouton rapport-annuler">Annuler</button>
+                </div>
+            </section>
+
+            <section class="rapport-etape" data-etape="verifier" hidden>
+                <p class="rapport-texte">Le launcher va envoyer les journaux du jeu à l'équipe d'Itoria pour l'aider à corriger les bugs du modpack. Votre pseudo, vos identifiants, vos jetons de connexion, les chemins de vos dossiers, le nom de votre ordinateur, les messages du chat et les adresses IP sont retirés avant l'envoi.</p>
+                <p class="rapport-dernier-code" hidden>Dernier code envoyé : <span class="rapport-dernier-code-valeur"></span></p>
+                <label class="rapport-champ">
+                    <span class="rapport-etiquette">Jeu concerné :</span>
+                    <select class="rapport-instance"></select>
+                </label>
+                <label class="rapport-champ">
+                    <span class="rapport-etiquette">Que s'est-il passé ? (facultatif)</span>
+                    <textarea class="rapport-description" maxlength="1000" rows="3" placeholder="Ex. : le jeu se ferme quand j'ouvre mon inventaire."></textarea>
+                    <span class="rapport-aide">N'écrivez ni mot de passe ni information personnelle.</span>
+                </label>
+                <div class="rapport-etiquette">Fichiers envoyés :</div>
+                <ul class="rapport-fichiers"></ul>
+                <p class="rapport-vide rapport-alerte" hidden>Aucun journal trouvé pour ce jeu. Lancez le jeu au moins une fois, puis réessayez.</p>
+                <p class="rapport-bilan"></p>
+                <p class="rapport-retires"></p>
+                <p class="rapport-trop-gros rapport-alerte" hidden>Le rapport est trop gros. Décochez un fichier.</p>
+                <div class="rapport-encadre">Le rapport est envoyé à launcher.magictiss.com et n'est lu que par l'équipe d'Itoria. Votre adresse IP n'est pas enregistrée dans le rapport. Il est supprimé automatiquement au bout de 30 jours ; pour le faire supprimer plus tôt, donnez son code à un administrateur sur Discord. Certains mods peuvent écrire des noms d'autres joueurs : regardez le contenu avant d'envoyer.</div>
+                <p class="rapport-aide">Si vous avez moins de 15 ans, montrez cette fenêtre à un parent avant d'envoyer.</p>
+                <label class="rapport-consentement">
+                    <input type="checkbox" class="rapport-accord">
+                    <span>J'ai regardé ce qui sera envoyé et j'accepte de l'envoyer à l'équipe d'Itoria.</span>
+                </label>
+                <div class="rapport-boutons">
+                    <button type="button" class="rapport-bouton rapport-annuler">Annuler</button>
+                    <button type="button" class="rapport-bouton rapport-principal rapport-envoyer" disabled>Envoyer</button>
+                </div>
+            </section>
+
+            <section class="rapport-etape" data-etape="envoi" hidden>
+                <p class="rapport-texte">Envoi en cours…</p>
+            </section>
+
+            <section class="rapport-etape" data-etape="succes" hidden>
+                <p class="rapport-texte">Votre code :</p>
+                <div class="rapport-code"></div>
+                <p class="rapport-texte rapport-consigne"></p>
+                <div class="rapport-boutons">
+                    <button type="button" class="rapport-bouton rapport-copier">Copier le code</button>
+                    <button type="button" class="rapport-bouton rapport-discord">Ouvrir le Discord</button>
+                    <button type="button" class="rapport-bouton rapport-principal rapport-fermer">Fermer</button>
+                </div>
+            </section>
+
+            <section class="rapport-etape" data-etape="echec" hidden>
+                <p class="rapport-texte rapport-erreur"></p>
+                <div class="rapport-boutons">
+                    <button type="button" class="rapport-bouton rapport-reessayer">Réessayer</button>
+                    <button type="button" class="rapport-bouton rapport-principal rapport-fermer">Fermer</button>
+                </div>
+            </section>
         </div>
     </div>
 
