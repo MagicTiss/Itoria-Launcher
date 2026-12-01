@@ -365,6 +365,10 @@ test('19. avantJava retire les écritures tronquées', async t => {
     assert.equal(etat.runEnCours, null)
     assert.deepEqual(etat.ecrituresAttendues, [])
     assert.equal(etat.nombreServis, 5)
+    // Pour « Signaler un problème » : mods servis et empreinte de toute la liste, même sans règles.
+    assert.deepEqual(Object.keys(etat.mods), ['mods/a.jar'])
+    assert.equal(etat.empreinte.nombre, 5)
+    assert.match(etat.empreinte.empreinte, /^[0-9a-f]{10}$/)
 })
 
 test('20. reprise après un lancement interrompu', async t => {

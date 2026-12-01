@@ -477,8 +477,19 @@ async function lireEtat(dossierDonnees, instance, fs) {
 }
 
 // Mods de l'instance comparés aux fichiers servis (etat.json → servis). Aucun calcul de hachage.
+// Mods servis connus de l'état : `mods` (tous les mods servis, depuis la 2.1.0), sinon les imposés de `servis`
+// s'ils contiennent des mods. Sans l'un ni l'autre, les statuts restent « inconnu » (pas de faux « ajoute »).
+function modsServis(etat) {
+    let objet = valeur => valeur && typeof valeur === 'object' && !Array.isArray(valeur) ? valeur : null
+    let mods = objet(etat?.mods)
+    if (mods && Object.keys(mods).length) return mods
+    let servis = objet(etat?.servis)
+    if (servis && Object.keys(servis).some(cle => cle.startsWith('mods/'))) return servis
+    return null
+}
+
 async function listerMods(dossierInstance, etat, { fs = require('fs') } = {}) {
-    let servis = etat && etat.servis && typeof etat.servis === 'object' && !Array.isArray(etat.servis) ? etat.servis : null
+    let servis = modsServis(etat)
     let presents = new Set()
     let mods = []
     let noms = []
@@ -590,7 +601,7 @@ async function collecterInfos({ dossierDonnees, instance, bloc = null, configCli
         loader: { type: bloc?.loader?.loader_type || 'inconnu', version: bloc?.loader?.loader_version || 'inconnu' },
         minecraft,
         mods: dossier ? await listerMods(dossier, etat, { fs }) : [],
-        empreinte: empreinteModpack(etat?.servis),
+        empreinte: etat?.empreinte && typeof etat.empreinte.empreinte === 'string' ? etat.empreinte : empreinteModpack(etat?.servis),
         shaderpacks: dossier ? await listerNoms(path.join(dossier, 'shaderpacks'), fs) : [],
         resourcepacks: dossier ? await listerNoms(path.join(dossier, 'resourcepacks'), fs) : []
     }

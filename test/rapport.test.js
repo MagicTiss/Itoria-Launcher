@@ -405,3 +405,18 @@ test('fiche technique : ligne Java Intel selon le choix du joueur, seulement sur
     assert.ok(!(await fiche({ plateforme: 'win32', arch: 'arm64' }, {})).includes('intelEnabledMac'))
     assert.ok(!(await fiche(silicon, { java_path: '/opt/java', mac_java: 'intel' })).includes('intelEnabledMac'))
 })
+
+test('mods : liste « mods » de l\'état prioritaire, et pas de faux « ajoute » sans règles', async t => {
+    let instance = await dossierTemporaire(t)
+    let mods = path.join(instance, 'mods')
+    await fsp.mkdir(mods, { recursive: true })
+    await fsp.writeFile(path.join(mods, 'serveur.jar'), 'xxxxx')
+    await fsp.writeFile(path.join(mods, 'perso.jar'), 'x')
+    // État d'une instance sans règles : `servis` vide, `mods` rempli à la synchro.
+    let etat = { servis: {}, mods: { 'mods/serveur.jar': { hash: 'a', size: 5 } }, empreinte: { empreinte: '0123456789', nombre: 3 } }
+    assert.deepEqual((await R.listerMods(instance, etat)).map(m => [m.nom, m.statut]), [['perso.jar', 'ajoute'], ['serveur.jar', 'serveur']])
+    // Ancien état (avant ce changement) : `servis` vide et pas de `mods` → statut inconnu, pas « ajoute ».
+    assert.ok((await R.listerMods(instance, { servis: {} })).every(m => m.statut === 'inconnu'))
+    let infos = await R.collecterInfos({ dossierDonnees: path.dirname(instance), instance: path.basename(instance), configClient: {}, systeme: { plateforme: 'linux', arch: 'x64' } })
+    assert.ok(infos)
+})

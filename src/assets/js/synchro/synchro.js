@@ -365,6 +365,14 @@ class Session {
         // doit être reconnu comme « version du serveur » à la prochaine mise à jour, et non copié.
         let servis = {}
         for (let impose of this.plan.imposes) servis[impose.path] = { hash: impose.hash, size: impose.size }
+        // Pour « Signaler un problème » : mods réellement servis (avec ou sans règles) et empreinte de toute
+        // la liste du serveur, pour reconnaître un mod ajouté par le joueur et la version du modpack.
+        let mods = {}
+        for (let fichier of this.servis) {
+            if (typeof fichier.path === 'string' && fichier.path.startsWith('mods/')) mods[fichier.path] = { hash: fichier.hash, size: fichier.size }
+        }
+        let lignes = this.servis.map(fichier => `${fichier.path}:${fichier.hash}`).sort()
+        let empreinte = lignes.length ? { empreinte: crypto.createHash('sha1').update(lignes.join('\n')).digest('hex').slice(0, 10), nombre: lignes.length } : null
         return {
             v: 1,
             runEnCours: null,
@@ -373,7 +381,9 @@ class Session {
             ecrituresAttendues: repare ? [] : this.attendues,
             servis,
             copies: this.copies || {},
-            nombreServis: this.servis.length
+            nombreServis: this.servis.length,
+            mods,
+            empreinte
         }
     }
 

@@ -327,6 +327,12 @@ function purger(): void
     if (is_file($marque) && filemtime($marque) > time() - 3600) {
         return;
     }
+    // limites/ peut manquer (dépôt incomplet, suppression à la main) : sans lui, le verrou échouerait et la
+    // rétention de 30 jours ne serait plus appliquée, sans aucun message.
+    if (!is_dir(STOCKAGE . '/limites') && !@mkdir(STOCKAGE . '/limites', 0700, true)) {
+        error_log('rapports Itoria : dossier limites/ impossible à créer, purge non faite');
+        return;
+    }
     $verrou = @fopen(STOCKAGE . '/limites/.verrou-purge', 'c');
     if ($verrou === false || !flock($verrou, LOCK_EX | LOCK_NB)) {
         return;
