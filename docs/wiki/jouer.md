@@ -99,9 +99,29 @@ Vous pouvez changer ce comportement dans [Paramètres > LAUNCHER](./parametres.m
 
 Quand vous quittez Minecraft, le bouton **Jouer** revient.
 
-Si le jeu s'est fermé à cause d'un plantage, un bandeau s'affiche en bas de l'accueil : **« Le jeu s'est fermé sur un plantage. »** Cliquez sur **Signaler le problème** pour envoyer les journaux à l'équipe (voir [Signaler un problème](./signaler-un-probleme.md)), ou sur **×** pour masquer le bandeau.
+<a id="question-envoi-automatique"></a>
+### La question « Envoyer les journaux automatiquement ? »
 
-Faites-le **avant** de relancer le jeu : au lancement suivant, le rapport de plantage est supprimé.
+La première fois que vous quittez le jeu, le launcher vous demande s'il peut envoyer tout seul les journaux du jeu à l'équipe d'Itoria, pour l'aider à corriger les bugs. La fenêtre explique ce qui serait envoyé et ce qui est retiré avant l'envoi (pseudo, identifiants, chat, adresses IP…). Vous choisissez une seule fois :
+
+- **Toujours** : après chaque partie ;
+- **Après un plantage** : seulement si le jeu plante ;
+- **Jamais** : rien n'est envoyé tout seul.
+
+Aucun choix n'est fait à votre place. Si vous fermez la fenêtre sans choisir (croix **×** ou touche **Échap**), rien n'est envoyé et la question revient après la partie suivante.
+
+Vous pouvez changer d'avis à tout moment dans [Paramètres > LAUNCHER](./parametres.md#envoi-automatique). Si vous avez moins de 15 ans, montrez cette fenêtre à un parent avant de choisir.
+
+![Capture : fenêtre « Envoyer les journaux automatiquement ? »](images/accord-envoi-automatique.png)
+
+### Après un plantage
+
+Si le jeu s'est fermé à cause d'un plantage, un bandeau s'affiche en bas de l'accueil :
+
+- **« Le jeu s'est fermé sur un plantage. »** avec le bouton **Signaler le problème** : cliquez dessus pour envoyer les journaux à l'équipe (voir [Signaler un problème](./signaler-un-probleme.md)). Faites-le **avant** de relancer le jeu : au lancement suivant, le rapport de plantage est supprimé ;
+- **« … Rapport envoyé automatiquement : ITO-XXXXXX »** avec le bouton **Copier le code** : vous avez choisi l'envoi automatique et le rapport est déjà parti. Copiez le code et donnez-le sur le Discord d'Itoria, avec une phrase qui explique le problème.
+
+La croix **×** masque le bandeau.
 
 ![Capture : bandeau « Le jeu s'est fermé sur un plantage. »](images/accueil-bandeau-plantage.png)
 

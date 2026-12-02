@@ -99,7 +99,7 @@ La valeur est enregistrée quand vous quittez la case.
 <a id="onglet-launcher"></a>
 ## Launcher
 
-L'onglet **LAUNCHER** contient trois réglages.
+L'onglet **LAUNCHER** contient quatre réglages.
 
 ![Capture : paramètres, onglet LAUNCHER](images/parametres-launcher.png)
 
@@ -124,3 +124,39 @@ Ce réglage dit ce que fait le launcher quand le jeu démarre :
 | **Fermer le launcher après le démarrage du jeu** (par défaut) | La fenêtre du launcher se cache quand Minecraft démarre et revient quand vous quittez le jeu. Si la radio est en marche, le launcher reste affiché. |
 | **Garder le launcher ouvert** | Le launcher reste affiché pendant la partie. |
 | **Fermer le jeu si le launcher est fermé** | Le launcher reste affiché. Si vous le fermez, Minecraft se ferme aussi. |
+
+<a id="envoi-automatique"></a>
+### Envoi automatique des journaux
+
+Le launcher peut envoyer **tout seul** les journaux du jeu à l'équipe d'Itoria, pour l'aider à corriger les bugs du modpack. Vous donnez votre accord une seule fois, et vous pouvez changer d'avis quand vous voulez.
+
+![Capture : paramètres, onglet LAUNCHER, bloc « Envoi automatique des journaux »](images/parametres-envoi-automatique.png)
+
+| Choix | Ce qui se passe |
+| --- | --- |
+| **Jamais** | Rien n'est envoyé automatiquement. |
+| **Après un plantage** | Un rapport est envoyé seulement quand le jeu se ferme sur un plantage. |
+| **Toujours (après chaque partie)** | Un rapport est envoyé chaque fois que vous quittez le jeu, même si tout s'est bien passé. |
+
+Sous les boutons, la ligne **« Choix actuel : … »** rappelle votre choix.
+
+**Tant que vous n'avez pas choisi, aucun bouton n'est sélectionné et rien n'est envoyé automatiquement.** Le launcher vous pose la question la première fois que vous quittez le jeu, dans la fenêtre **« Envoyer les journaux automatiquement ? »** (voir [Jouer : après la partie](./jouer.md#question-envoi-automatique)). Vous pouvez aussi choisir directement ici.
+
+Ce qu'il faut savoir :
+
+- **Ce qui est envoyé** : les journaux du jeu et du launcher, la liste de vos mods et une fiche technique (système, mémoire, versions, réglages du launcher).
+- **Ce qui est retiré avant l'envoi**, sur votre ordinateur : votre pseudo, vos identifiants, vos jetons de connexion, les chemins de vos dossiers, le nom de votre ordinateur, les messages du chat et les adresses IP. Si le launcher retrouve encore une de ces informations, **rien n'est envoyé**.
+- Certains mods écrivent les noms d'autres joueurs dans les journaux. Le launcher ne sait pas toujours les reconnaître, et un envoi automatique n'est pas relu avant de partir. Si cela vous gêne, choisissez **Jamais** et utilisez le bouton **Signaler un problème**, qui vous montre tout avant l'envoi.
+- Les rapports sont gardés **30 jours**, puis supprimés. Seule l'équipe d'Itoria peut les lire.
+- Le bouton **Signaler un problème** de l'accueil reste disponible, quel que soit votre choix (voir [Signaler un problème](./signaler-un-probleme.md)).
+
+Si vous avez moins de 15 ans, choisissez avec un parent.
+
+<a id="codes-automatiques"></a>
+#### Derniers rapports envoyés automatiquement
+
+Sous votre choix, le launcher liste les **10 derniers rapports** qu'il a envoyés tout seul : la date, le jeu (avec la mention **(plantage)** si le jeu avait planté) et le code **`ITO-XXXXXX`**.
+
+- Cliquez sur **Copier** à côté d'un code pour le copier. Le bouton affiche **« Copié ! »**.
+- Donnez ce code sur le Discord d'Itoria, avec une phrase qui explique le problème : l'équipe retrouve votre rapport grâce à lui.
+- S'il n'y a encore rien, le launcher affiche **« Aucun envoi automatique pour l'instant. »**

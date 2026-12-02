@@ -196,9 +196,34 @@ Notez le message, puis [signalez le problème](./signaler-un-probleme.md) ou dem
 
 ### Le jeu plante ou se ferme tout seul
 
-Quand le launcher détecte un plantage, il affiche le bandeau **« Le jeu s'est fermé sur un plantage. »** sur l'accueil. Cliquez sur **Signaler le problème** (voir [Signaler un problème](./signaler-un-probleme.md)).
+Quand le launcher détecte un plantage, il affiche un bandeau en bas de l'accueil. Ce bandeau dépend de votre choix pour l'[envoi automatique des journaux](./parametres.md#envoi-automatique) :
 
-Faites-le **avant** de relancer le jeu : au lancement suivant, le rapport de plantage est supprimé.
+| Ce que dit le bandeau | Ce que cela veut dire | Que faire |
+| --- | --- | --- |
+| **« Le jeu s'est fermé sur un plantage. »** avec le bouton **Signaler le problème** | Rien n'a été envoyé. | Cliquez sur **Signaler le problème** (voir [Signaler un problème](./signaler-un-probleme.md)). Faites-le **avant** de relancer le jeu : au lancement suivant, le rapport de plantage est supprimé. |
+| **« … Envoi automatique du rapport… »** | Le launcher prépare et envoie le rapport. | Attendez quelques secondes. |
+| **« … Rapport envoyé automatiquement : ITO-XXXXXX »** avec le bouton **Copier le code** | Le rapport est déjà chez l'équipe. | Cliquez sur **Copier le code**, puis collez-le sur le [Discord d'Itoria](https://discord.gg/pngTpWrAC9) avec une phrase qui explique le problème. |
+
+La croix **×** masque le bandeau.
+
+### J'avais choisi l'envoi automatique, mais le bandeau me propose « Signaler le problème »
+
+L'envoi automatique n'a pas pu se faire. C'est sans gravité : cliquez sur **Signaler le problème** pour envoyer le rapport vous-même. Les causes possibles :
+
+- pas de connexion à Internet, ou le serveur de rapports ne répond pas ;
+- le serveur a refusé le rapport (trop d'envois, par exemple) : le launcher attend alors l'heure suivante avant de réessayer un envoi automatique. Le bouton **Signaler un problème**, lui, marche toujours ;
+- le launcher n'a pas pu retirer toutes vos informations personnelles : par sécurité, il n'a rien envoyé ;
+- votre choix est **Jamais**, ou vous n'avez pas encore choisi.
+
+<a id="retrouver-un-code"></a>
+### Je n'ai pas noté mon code ITO-
+
+- **Rapport envoyé automatiquement** : ouvrez **Paramètres > LAUNCHER**. Le bloc **Envoi automatique des journaux** garde vos 10 derniers codes, avec un bouton **Copier** (voir [Les paramètres](./parametres.md#codes-automatiques)). C'est aussi là que se trouvent les codes des parties sans plantage envoyées avec le choix **Toujours** : pour elles, aucun bandeau ne s'affiche.
+- **Rapport envoyé avec le bouton Signaler un problème** : le dernier code est rappelé en haut de la fenêtre quand vous la rouvrez, tant que le launcher n'a pas été fermé. Sinon, renvoyez un rapport ou décrivez le problème sur Discord.
+
+### Je ne veux plus que le launcher envoie les journaux tout seul
+
+Ouvrez **Paramètres > LAUNCHER** et choisissez **Jamais** dans le bloc **Envoi automatique des journaux**. Pour faire supprimer un rapport déjà envoyé, donnez son code à un administrateur sur Discord.
 
 ### Le jeu est lent ou saccade
 

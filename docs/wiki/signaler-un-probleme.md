@@ -8,6 +8,8 @@ Le jeu plante, un mod ne marche pas ? Le bouton **Signaler un problème** envoie
 
 Rien n'est envoyé sans votre accord : vous voyez tout ce qui part, et vous devez cocher une case avant chaque envoi.
 
+Le launcher peut aussi envoyer les journaux **tout seul**, si vous l'avez accepté une fois (**Toujours** ou **Après un plantage**). Ce réglage est expliqué dans [Les paramètres : envoi automatique des journaux](./parametres.md#envoi-automatique). Le bouton **Signaler un problème** marche de la même façon quel que soit ce choix.
+
 > **Important : signalez le problème AVANT de relancer le jeu.** Au lancement suivant, le launcher supprime le rapport de plantage, sur tous les jeux. Sur **Survie Cobblemon** et **Itoria Loop**, il supprime aussi les journaux du jeu.
 
 <!-- à vérifier avant publication : d'après https://launcher.magictiss.com/instances (lu le 2026-12-02), « crash-reports » n'est dans le champ « ignored » d'aucun jeu et « logs » seulement dans celui d'Itoria ; avec verify à true, la lib supprime au lancement tout fichier de l'instance qui n'est ni servi ni gardé. Si l'équipe ajoute « crash-reports » et « logs » à ignored, cet encadré peut être allégé. Survie Cobblemon sert aussi logs/latest.log et cinq fichiers logs/2026-04-*.log.gz venant de l'équipe : à retirer de la liste côté serveur. -->
@@ -18,6 +20,8 @@ Deux façons :
 
 - cliquez sur **Signaler un problème**, en bas de la partie gauche de l'accueil ;
 - ou, après un plantage, cliquez sur **Signaler le problème** dans le bandeau **« Le jeu s'est fermé sur un plantage. »**
+
+Si le bandeau affiche **« Rapport envoyé automatiquement : ITO-XXXXXX »**, le rapport est déjà parti : cliquez sur **Copier le code** et passez à l'étape 3. Vous pouvez quand même envoyer un rapport avec le bouton, par exemple pour ajouter une description.
 
 Le launcher affiche **« Préparation du rapport… »** pendant qu'il lit les journaux sur votre ordinateur.
 
@@ -78,6 +82,8 @@ Après l'envoi, la fenêtre affiche **« Rapport envoyé, merci ! »** et un cod
 <!-- à vérifier : salon Discord où donner le code (ex. #bugs, #support). -->
 
 Le dernier code envoyé est rappelé en haut de la fenêtre la prochaine fois que vous l'ouvrez (tant que le launcher reste ouvert).
+
+Les codes des rapports envoyés automatiquement sont gardés dans **Paramètres > LAUNCHER** (voir [Les paramètres](./parametres.md#codes-automatiques)).
 
 ## 4. Ce que devient le rapport
 

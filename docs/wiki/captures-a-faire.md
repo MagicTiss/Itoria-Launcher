@@ -35,11 +35,13 @@ Consignes générales :
 | `parametres-java-ram.png` | parametres.md | Paramètres, onglet JAVA, haut | Le curseur de RAM à deux poignées et la mémoire de l'ordinateur | Rien |
 | `parametres-java-mac.png` | parametres.md | Paramètres, onglet JAVA, bas, sur un Mac Apple Silicon | Le bloc « Java sur Mac Apple Silicon » avec **Apple Silicon (natif)** sélectionné | Chemin du dossier Java s'il apparaît (nom d'utilisateur macOS) |
 | `parametres-resolution.png` | parametres.md | Paramètres, onglet RESOLUTION | Les deux cases (854 et 480) et **Par defaut** | Rien |
-| `parametres-launcher.png` | parametres.md | Paramètres, onglet LAUNCHER | Les trois réglages : téléchargement, thème, comportement au démarrage | Rien |
+| `parametres-launcher.png` | parametres.md | Paramètres, onglet LAUNCHER | Les réglages : téléchargement, thème, comportement au démarrage | Rien |
 | `maj-windows.png` | mises-a-jour.md | Fenêtre de démarrage sous Windows pendant une mise à jour | « Mise à jour disponible ! » et la barre de progression | Rien |
 | `maj-macos-bouton.png` | mises-a-jour.md | Fenêtre de démarrage sous macOS avec une mise à jour | « Mise à jour disponible ! » et le bouton **Télécharger** | Rien |
 | `rapport-verifier.png` | signaler-un-probleme.md | Fenêtre « Signaler un problème », étape de vérification | Le jeu concerné, la description, la liste des fichiers cochés, la ligne « Retiré avant l'envoi », la case de consentement et **Envoyer** | Le contenu d'un aperçu ouvert (garder les aperçus fermés) |
 | `rapport-code.png` | signaler-un-probleme.md | Fenêtre « Rapport envoyé, merci ! » | Un code `ITO-` et les boutons **Copier le code**, **Ouvrir le Discord**, **Fermer** | Le vrai code : utiliser un code d'essai, ou le remplacer par `ITO-XXXXXX` |
+| `accord-envoi-automatique.png` | jouer.md | Fenêtre « Envoyer les journaux automatiquement ? » | Le texte d'explication et les trois boutons **Toujours**, **Après un plantage**, **Jamais**, aucun sélectionné | Rien |
+| `parametres-envoi-automatique.png` | parametres.md | Paramètres, onglet LAUNCHER, bloc « Envoi automatique des journaux » | Les trois boutons, la ligne « Choix actuel », la liste des derniers rapports avec **Copier** | Les vrais codes : utiliser des codes d'essai, ou les remplacer par `ITO-XXXXXX` |
 
 ## Remarques
 
