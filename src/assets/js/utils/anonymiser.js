@@ -247,10 +247,20 @@ function creerContexte({
     alternativesJetons.sort((a, b) => b.forme.length - a.forme.length)
     let etiquettesJetons = new Map(alternativesJetons.map(({ forme, etiquette }) => [forme.toLowerCase(), etiquette]))
 
-    let listeNoms = [...noms.keys()].sort((a, b) => b.length - a.length)
+    // Tous les pseudos des comptes, même ceux trop courts ou trop courants pour être remplacés partout :
+    // sert à reconnaître si le joueur d'un journal (« Setting user: ») est un compte de la base.
+    let nomsConnus = new Set()
+    for (let compte of ordonnes) {
+        let xbox = compte.xboxAccount && typeof compte.xboxAccount === 'object' ? compte.xboxAccount : null
+        for (let nom of [chaine(compte.name), xbox ? chaine(xbox.gamertag) : '']) if (nom) nomsConnus.add(nom.toLowerCase())
+    }
 
     return {
         noms,
+        nomsConnus,
+        // Passe à true quand un journal nomme un joueur local qui n'est aucun compte de la base (compte
+        // supprimé depuis) : son pseudo est alors retiré partout, mais son UUID, inconnu, ne peut pas l'être.
+        joueurInconnu: false,
         jetons: listeJetons,
         uuids: [...uuids.keys()],
         xuids: [...xuids],
@@ -263,12 +273,17 @@ function creerContexte({
         etiquettesJetons,
         regexUuids: uuids.size ? new RegExp([...uuids.keys()].map(motifUuid).join('|'), 'gi') : null,
         regexXuids: xuids.size ? new RegExp(`(?<!\\d)(?:${[...xuids].map(echapper).join('|')})(?!\\d)`, 'g') : null,
-        regexNoms: listeNoms.length ? new RegExp(`${AVANT_NOM}(?:${listeNoms.map(echapper).join('|')})${APRES_NOM}`, 'gi') : null,
+        regexNoms: regexDesNoms(noms),
         regexMachines: listeMachines.length ? new RegExp(`${AVANT_NOM}(?:${listeMachines.map(echapper).join('|')})${APRES_NOM}`, 'gi') : null,
         // Alias stables dans tout le rapport : même UUID étranger → même <UUID-n>, même joueur → même alias.
         aliasUuids: new Map(),
         autresJoueurs: new Map()
     }
+}
+
+function regexDesNoms(noms) {
+    let liste = [...noms.keys()].sort((a, b) => b.length - a.length)
+    return liste.length ? new RegExp(`${AVANT_NOM}(?:${liste.map(echapper).join('|')})${APRES_NOM}`, 'gi') : null
 }
 
 function contexteOuVide(contexte) {
@@ -443,11 +458,31 @@ const REGEX_JOUEURS_SERVEUR = [
     new RegExp(`${PREFIXE_SERVEUR} (?:\\[Not Secure\\] )?<${NOM_MC}> `, 'g')
 ]
 
-// Repère les noms d'autres joueurs (GameProfile, entités joueur, lignes du serveur intégré) pour les remplacer partout dans le rapport,
+// Repère le joueur local inconnu de la base (voir decouvrirJoueurLocal) et les noms d'autres joueurs
+// (GameProfile, entités joueur, lignes du serveur intégré) pour les remplacer partout dans le rapport,
 // même dans un fichier lu avant celui qui les révèle.
+// « Setting user: X » nomme le joueur local. Si X n'est le pseudo d'aucun compte de la base (compte supprimé
+// depuis la partie), il est ajouté aux noms à remplacer partout par <JOUEUR> et à ceux que restes() vérifie,
+// et le contexte le signale (joueurInconnu) : l'envoi automatique s'arrête, car l'UUID de ce compte, lui,
+// ne peut pas être retrouvé.
+function decouvrirJoueurLocal(texte, ctx) {
+    let ajoute = false
+    for (let [, nom] of texte.matchAll(/Setting user: (?!<)([^\s,;'"\]]+)/g)) {
+        let cle = nom.toLowerCase()
+        if (ctx.noms.has(cle) || ctx.nomsConnus?.has(cle)) continue
+        ctx.joueurInconnu = true
+        if (nom.length >= 3 && nom.length <= 32 && !generique(nom)) {
+            ctx.noms.set(cle, ETIQUETTES.joueur)
+            ajoute = true
+        }
+    }
+    if (ajoute) ctx.regexNoms = regexDesNoms(ctx.noms)
+}
+
 function decouvrirJoueurs(texte, contexte) {
     let ctx = contexteOuVide(contexte)
     if (typeof texte !== 'string') return ctx
+    decouvrirJoueurLocal(texte, ctx)
     for (let [, interieur] of texte.matchAll(REGEX_GAMEPROFILE)) {
         let nom = /name=([^,}\]\s]+)/.exec(interieur)
         if (nom) aliasJoueur(nom[1], ctx, null)

@@ -3,6 +3,10 @@
 //
 // À déposer dans /var/www/launcherFiles/rapport/index.php (voir serveur/README.md).
 // Le launcher envoie un seul POST : corps JSON compressé en gzip, déjà anonymisé chez le joueur.
+// Origine de l'envoi : manuel (fenêtre, valeur par défaut), auto-plantage ou auto-partie (envoi automatique
+// accepté une fois pour toutes par le joueur). Elle est annoncée dans l'en-tête X-Itoria-Origine, lu AVANT
+// toute décompression pour choisir les quotas, et répétée dans le champ JSON « origine », qui doit dire la
+// même chose. Les envois automatiques ont leurs propres quotas : ils ne prennent jamais rien au manuel.
 // Ce fichier valide strictement, applique un filet anti-jetons, limite les envois, stocke le rapport en texte
 // gzip HORS de la racine web et répond par un code court (ITO-XXXXXX) que le joueur donne sur Discord.
 // Aucune route ne permet de relire un rapport par le web : la lecture se fait en SSH avec outils/rapports.php.
@@ -20,9 +24,26 @@ const RETENTION_JOURS = 30;
 const MAX_CORPS = 1048576;            // 1 Mio compressé
 const MAX_DECOMPRESSE = 8388608;      // 8 Mio une fois décompressé
 const MAX_CONTENU = 4194304;          // 4 Mio par fichier
-const MAX_PAR_HEURE = 5;              // par source et par heure
-const MAX_JOUR_GLOBAL = 300;          // toutes sources, sur 24 h
+const MAX_PAR_HEURE = 5;              // envois manuels : par source et par heure
+const MAX_JOUR_GLOBAL = 300;          // envois manuels : toutes sources, sur 24 h
+const MAX_AUTO_PAR_HEURE = 3;         // envois automatiques : par source et par heure
+const MAX_AUTO_JOUR_GLOBAL = 150;     // envois automatiques : toutes sources, sur 24 h
+const MAX_ILLISIBLES_PAR_HEURE = 10;  // origine inconnue, corps illisible ou incohérent : par source et par heure
 const QUOTA_OCTETS = 1073741824;      // 1 Gio de rapports au plus
+// Réserve du manuel : au-delà de 80 % du quota, les envois automatiques sont refusés. Les 20 % restants
+// (environ 205 Mio) ne peuvent être remplis que par le bouton « Signaler un problème ».
+const QUOTA_AUTO_OCTETS = 858993459;
+const ORIGINES = ['manuel', 'auto-plantage', 'auto-partie'];
+// Une famille de compteurs par sorte d'envoi, dans des fichiers distincts de limites/ : un envoi ne touche
+// jamais aux compteurs d'une autre famille. « jour » à 0 : pas de plafond global.
+const FAMILLES = [
+    'manuel' => ['prefixe' => '', 'heure' => MAX_PAR_HEURE, 'jour' => MAX_JOUR_GLOBAL, 'octets' => QUOTA_OCTETS],
+    'auto' => ['prefixe' => 'auto-', 'heure' => MAX_AUTO_PAR_HEURE, 'jour' => MAX_AUTO_JOUR_GLOBAL, 'octets' => QUOTA_AUTO_OCTETS],
+    'illisible' => ['prefixe' => 'illisible-', 'heure' => MAX_ILLISIBLES_PAR_HEURE, 'jour' => 0, 'octets' => 0],
+];
+// Pas de compteur de refus : la famille est connue par l'en-tête avant la décompression, donc une famille
+// épuisée refuse sans rien décompresser et sans rien compter. Un refus ne peut ainsi jamais déborder sur
+// l'autre famille (des envois automatiques refusés ne bloquent pas le bouton « Signaler un problème »).
 // Adresses du proxy inverse placé devant Apache. Seulement pour elles, la vraie source est lue dans
 // X-Forwarded-For (dernier élément). Laisser vide tant que ce n'est pas vérifié (voir README).
 const PROXIES_DE_CONFIANCE = [];
@@ -128,7 +149,8 @@ function selDuJour(string $dossier): string
     return $sel;
 }
 
-function verifierLimites(): void
+// Ouvre limites/ sous verrou exclusif. Renvoie [dossier, verrou, clé de la source].
+function ouvrirLimites(): array
 {
     $dossier = STOCKAGE . '/limites';
     if (!is_dir($dossier) && !@mkdir($dossier, 0700, true)) {
@@ -138,31 +160,99 @@ function verifierLimites(): void
     if ($verrou === false || !flock($verrou, LOCK_EX)) {
         refuser(503, 'indisponible');
     }
-    $maintenant = time();
     $cle = substr(hash_hmac('sha256', ipSource(), selDuJour($dossier)), 0, 16);
-    $fichierHeure = $dossier . '/' . gmdate('YmdH', $maintenant) . '.json';
-    $compteurs = lireJson($fichierHeure);
+    return [$dossier, $verrou, $cle];
+}
 
-    if ((int) ($compteurs[$cle] ?? 0) >= MAX_PAR_HEURE) {
-        refuser(429, 'trop de rapports');
+function fichierHeure(string $dossier, string $famille, int $instant): string
+{
+    return $dossier . '/' . FAMILLES[$famille]['prefixe'] . gmdate('YmdH', $instant) . '.json';
+}
+
+// null si la famille accepte encore un envoi de cette source, sinon le statut du refus (429 ou 503).
+// À appeler sous le verrou de limites/.
+function etatFamille(string $dossier, string $famille, string $cle, int $maintenant): ?int
+{
+    $regles = FAMILLES[$famille];
+    if ((int) (lireJson(fichierHeure($dossier, $famille, $maintenant))[$cle] ?? 0) >= $regles['heure']) {
+        return 429;
     }
-    $total = 0;
-    for ($h = 0; $h < 24; $h++) {
-        $total += (int) (lireJson($dossier . '/' . gmdate('YmdH', $maintenant - $h * 3600) . '.json')['_total'] ?? 0);
+    if ($regles['jour'] > 0) {
+        $total = 0;
+        for ($h = 0; $h < 24; $h++) {
+            $total += (int) (lireJson(fichierHeure($dossier, $famille, $maintenant - $h * 3600))['_total'] ?? 0);
+        }
+        if ($total >= $regles['jour']) {
+            return 429;
+        }
     }
-    if ($total >= MAX_JOUR_GLOBAL) {
-        refuser(429, 'trop de rapports');
+    if ($regles['octets'] > 0 && (int) (lireJson($dossier . '/taille.json')['octets'] ?? 0) >= $regles['octets']) {
+        return 503;
     }
-    if ((int) (lireJson($dossier . '/taille.json')['octets'] ?? 0) >= QUOTA_OCTETS) {
-        refuser(503, 'indisponible');
-    }
-    $compteurs[$cle] = (int) ($compteurs[$cle] ?? 0) + 1;
-    $compteurs['_total'] = (int) ($compteurs['_total'] ?? 0) + 1;
-    if (!ecrireAtomique($fichierHeure, json_encode($compteurs))) {
-        refuser(503, 'indisponible');
+    return null;
+}
+
+function refuserLimite(int $statut): void
+{
+    refuser($statut, $statut === 429 ? 'trop de rapports' : 'indisponible');
+}
+
+// Avant de décompresser. Refus immédiat si la source a envoyé trop de requêtes illisibles, ou si la famille
+// annoncée par l'en-tête (null : en-tête inconnu) n'accepte plus d'envoi. Seule cette famille est regardée :
+// l'état de l'autre ne compte pas. Rien n'est compté ici.
+function verifierAvantLecture(?string $famille): void
+{
+    [$dossier, $verrou, $cle] = ouvrirLimites();
+    $maintenant = time();
+    $statut = etatFamille($dossier, 'illisible', $cle, $maintenant);
+    if ($statut === null && $famille !== null) {
+        $statut = etatFamille($dossier, $famille, $cle, $maintenant);
     }
     flock($verrou, LOCK_UN);
     fclose($verrou);
+    if ($statut !== null) {
+        refuserLimite($statut);
+    }
+}
+
+// Ajoute 1 au compteur horaire de la source dans une famille. À appeler sous le verrou de limites/.
+function incrementer(string $dossier, string $famille, string $cle, int $maintenant): bool
+{
+    $chemin = fichierHeure($dossier, $famille, $maintenant);
+    $compteurs = lireJson($chemin);
+    $compteurs[$cle] = (int) ($compteurs[$cle] ?? 0) + 1;
+    $compteurs['_total'] = (int) ($compteurs['_total'] ?? 0) + 1;
+    return ecrireAtomique($chemin, json_encode($compteurs));
+}
+
+// Compte un envoi dans SA famille (et seulement elle), ou le refuse si elle est épuisée. La famille
+// « illisible » ne refuse rien ici : son plafond est appliqué par verifierAvantLecture() à la requête suivante.
+// Un refus n'arrive ici que si la famille s'est épuisée entre verifierAvantLecture() et cet appel (envois
+// simultanés de la même source) : il n'est compté nulle part, les requêtes suivantes sont refusées avant lecture.
+function compter(string $famille): void
+{
+    [$dossier, $verrou, $cle] = ouvrirLimites();
+    $maintenant = time();
+    $statut = $famille === 'illisible' ? null : etatFamille($dossier, $famille, $cle, $maintenant);
+    if ($statut !== null) {
+        flock($verrou, LOCK_UN);
+        fclose($verrou);
+        refuserLimite($statut);
+    }
+    $ecrit = incrementer($dossier, $famille, $cle, $maintenant);
+    flock($verrou, LOCK_UN);
+    fclose($verrou);
+    if (!$ecrit && $famille !== 'illisible') {
+        refuser(503, 'indisponible');
+    }
+}
+
+// En-tête d'origine inconnu, corps illisible, ou origine du JSON différente de l'en-tête : compté à part,
+// jamais sur le quota manuel ni automatique.
+function illisible(): void
+{
+    compter('illisible');
+    invalide();
 }
 
 function ajouterTaille(int $octets): void
@@ -183,6 +273,7 @@ function ajouterTaille(int $octets): void
 
 function valider($donnees): array
 {
+    // L'origine a déjà été vérifiée (liste ORIGINES, égale à l'en-tête) avant le comptage, voir « Requête ».
     if (!is_array($donnees) || ($donnees['v'] ?? null) !== 1) {
         invalide();
     }
@@ -249,6 +340,7 @@ function valider($donnees): array
     }
 
     return [
+        'origine' => $donnees['origine'] ?? 'manuel',
         'instance' => $instance,
         'launcher' => $launcher,
         'plateforme' => $plateforme,
@@ -371,7 +463,7 @@ function purger(): void
         flock($flux, LOCK_UN);
         fclose($flux);
     }
-    // limites/ : compteurs horaires et sels de plus de 2 jours.
+    // limites/ : compteurs horaires (manuels, auto-*, illisible-*, refus-* d'une ancienne version) et sels de plus de 2 jours.
     foreach (glob(STOCKAGE . '/limites/*') ?: [] as $fichier) {
         $nom = basename($fichier);
         if ($nom === 'taille.json' || $nom[0] === '.') {
@@ -427,14 +519,38 @@ if (strlen($brut) > MAX_CORPS) {
     refuser(413, 'trop gros');
 }
 
-verifierLimites();
+// L'en-tête X-Itoria-Origine choisit la famille de quotas avant toute décompression. Absent : « manuel »
+// (launchers d'avant l'envoi automatique). Valeur inconnue : requête invalide, comptée comme illisible.
+$annonce = $_SERVER['HTTP_X_ITORIA_ORIGINE'] ?? 'manuel';
+$famille = null;
+if (is_string($annonce) && in_array($annonce, ORIGINES, true)) {
+    $famille = $annonce === 'manuel' ? 'manuel' : 'auto';
+}
+verifierAvantLecture($famille);
+if ($famille === null) {
+    illisible();
+}
 
 $json = @gzdecode($brut, MAX_DECOMPRESSE);
 if (!is_string($json)) {
-    invalide();
+    illisible();
 }
-$rapport = valider(json_decode($json, true, 16));
+$donnees = json_decode($json, true, 16);
 unset($brut, $json);
+if (!is_array($donnees)) {
+    illisible();
+}
+// Le champ JSON « origine » (absent : « manuel ») doit répéter l'en-tête : sinon un envoi pourrait être compté
+// dans une famille et rangé sous une autre origine. Tout écart : requête invalide, comptée comme illisible.
+$origine = array_key_exists('origine', $donnees) ? $donnees['origine'] : 'manuel';
+if ($origine !== $annonce) {
+    illisible();
+}
+$donnees['origine'] = $origine;
+// Un envoi est compté dès que son origine est confirmée, même si le reste du rapport est refusé ensuite.
+compter($famille);
+$rapport = valider($donnees);
+unset($donnees);
 
 $filetUtilise = false;
 $description = filet($rapport['description'], $filetUtilise);
@@ -476,6 +592,7 @@ foreach ($rapport['fichiers'] as $fichier) {
 $texte = 'Rapport ' . $code . "\n"
     . 'Reçu : ' . $recu . "\n"
     . 'Expire : ' . $expire . "\n"
+    . 'Origine : ' . $rapport['origine'] . "\n"
     . 'Launcher : ' . $rapport['launcher'] . ' | ' . $rapport['plateforme'] . ' ' . $rapport['arch'] . "\n"
     . 'Instance : ' . $rapport['instance'] . ' (' . $rapport['loader'] . ', Minecraft ' . $rapport['minecraft'] . ")\n"
     . 'Description : ' . ($description === '' ? '(aucune)' : $description) . "\n"
@@ -502,6 +619,7 @@ ajouterIndex([
     'plateforme' => $rapport['plateforme'],
     'taille' => strlen($compresse),
     'plantage' => $plantage ? 'oui' : 'non',
+    'origine' => $rapport['origine'],
 ]);
 
 repondre(201, ['code' => $code, 'expire' => $expire]);

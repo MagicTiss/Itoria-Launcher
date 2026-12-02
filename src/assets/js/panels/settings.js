@@ -4,10 +4,12 @@
  */
 
 import { changePanel, accountSelect, afficherJoueur, database, Slider, config, setStatus, popup, appdata, setBackground } from '../utils.js'
+import { copierTexte } from '../utils/fenetre-rapport.js'
 const { ipcRenderer, webUtils } = require('electron');
 const os = require('os');
 const { choixJavaMac, estMacAppleSilicon } = require('./assets/js/utils/java.js');
 const { estExecutableJava } = require('./assets/js/utils/connexion.js');
+const rapportAuto = require('./assets/js/utils/rapport-auto.js');
 
 class Settings {
     static id = "settings";
@@ -21,6 +23,7 @@ class Settings {
         this.javaMac()
         this.resolution()
         this.launcher()
+        this.envoiAutomatique()
     }
 
     navBTN() {
@@ -70,10 +73,15 @@ class Settings {
 
                     let account = await this.db.readData('accounts', idCompte);
                     if (!account) return;
-                    let configClient = await this.setInstance(account);
+                    // setInstance attend le réseau : seules les deux clés concernées sont écrites ensuite, sur
+                    // l'entrée relue à cet instant. Réécrire la copie lue avant l'attente effacerait ce que
+                    // l'accueil a rangé entre-temps (session de la partie, code d'un envoi automatique).
+                    let { instance_select } = await this.setInstance(account);
                     await accountSelect(account);
-                    configClient.account_selected = account.ID;
-                    return await this.db.updateData('configClient', configClient);
+                    return await this.db.modifierData('configClient', configClient => {
+                        configClient.account_selected = account.ID;
+                        configClient.instance_select = instance_select;
+                    });
                 }
 
                 if (e.target.classList.contains("delete-profile")) {
@@ -89,9 +97,7 @@ class Settings {
 
                     // Dernier compte supprimé : plus de compte choisi, accueil vidé, pas de retour possible sans compte.
                     if (accountListElement.children.length == 1) {
-                        let configClient = await this.db.readData('configClient');
-                        configClient.account_selected = null;
-                        await this.db.updateData('configClient', configClient);
+                        await this.db.modifierData('configClient', configClient => { configClient.account_selected = null });
                         afficherJoueur(null);
                         document.querySelector('.player-head')?.style.removeProperty('background-image');
                         document.querySelector('.cancel-home').style.display = 'none';
@@ -102,11 +108,13 @@ class Settings {
 
                     if (configClient.account_selected === idCompte) {
                         let allAccounts = await this.db.readAllData('accounts');
-                        configClient.account_selected = allAccounts[0].ID
                         accountSelect(allAccounts[0]);
-                        let newInstanceSelect = await this.setInstance(allAccounts[0]);
-                        configClient.instance_select = newInstanceSelect.instance_select
-                        return await this.db.updateData('configClient', configClient);
+                        // Même précaution que pour le choix d'un compte : rien d'autre n'est réécrit.
+                        let { instance_select } = await this.setInstance(allAccounts[0]);
+                        return await this.db.modifierData('configClient', configClient => {
+                            configClient.account_selected = allAccounts[0].ID;
+                            configClient.instance_select = instance_select;
+                        });
                     }
                 }
             } catch (err) {
@@ -117,6 +125,8 @@ class Settings {
         })
     }
 
+    // Renvoie une copie de configClient dont seul `instance_select` est à jour : à ne jamais réécrire en
+    // entier (elle est lue avant un appel réseau), passer par db.modifierData.
     async setInstance(auth) {
         let configClient = await this.db.readData('configClient')
         let instanceSelect = configClient.instance_select
@@ -264,6 +274,89 @@ class Settings {
             height.value = '480';
             await this.db.updateData('configClient', configClient);
         })
+    }
+
+    // Itoria : envoi automatique des journaux. L'accord se donne ici ou dans la question de l'accueil ;
+    // tant que le joueur n'a pas répondu, aucun bouton n'est sélectionné et rien ne part seul.
+    // Tout texte variable (instance, code, date) passe par textContent.
+    envoiAutomatique() {
+        let boite = document.querySelector('.rapport-auto-box')
+        let liste = document.querySelector('.rapport-auto-codes')
+        if (!boite || !liste) return
+        let boutons = [...boite.querySelectorAll('.rapport-auto-btn')]
+        let etat = document.querySelector('.rapport-auto-etat')
+        let aucun = document.querySelector('.rapport-auto-aucun')
+        const TEXTES = {
+            jamais: 'Choix actuel : rien n\'est envoyé automatiquement.',
+            plantage: 'Choix actuel : un rapport est envoyé seulement quand le jeu se ferme sur un plantage.',
+            toujours: 'Choix actuel : un rapport est envoyé après chaque partie.'
+        }
+        let dateFrancaise = iso => {
+            let date = new Date(iso)
+            if (isNaN(date)) return ''
+            let deux = n => String(n).padStart(2, '0')
+            return `${deux(date.getDate())}/${deux(date.getMonth() + 1)}/${date.getFullYear()} à ${deux(date.getHours())} h ${deux(date.getMinutes())}`
+        }
+
+        let afficher = async () => {
+            let configClient = await this.db.readData('configClient').catch(() => null)
+            let choix = rapportAuto.lireChoix(configClient)
+            for (let bouton of boutons) {
+                let actif = bouton.dataset.choix === choix
+                bouton.classList.toggle('actif', actif)
+                bouton.setAttribute('aria-pressed', actif ? 'true' : 'false')
+            }
+            etat.textContent = choix ? TEXTES[choix] : 'Vous n\'avez pas encore choisi : rien n\'est envoyé automatiquement. La question vous sera posée à la fin d\'une partie.'
+            let codes = rapportAuto.lireCodes(configClient)
+            liste.replaceChildren()
+            for (let entree of codes) {
+                let ligne = document.createElement('li')
+                ligne.className = 'rapport-auto-ligne'
+                let date = document.createElement('span')
+                date.className = 'rapport-auto-date'
+                date.textContent = dateFrancaise(entree.date)
+                let instance = document.createElement('span')
+                instance.className = 'rapport-auto-instance'
+                instance.textContent = `${entree.instance}${entree.origine === 'auto-plantage' ? ' (plantage)' : ''}`
+                let code = document.createElement('span')
+                code.className = 'rapport-auto-code'
+                code.textContent = entree.code
+                let copier = document.createElement('button')
+                copier.type = 'button'
+                copier.className = 'rapport-auto-copier'
+                copier.dataset.code = entree.code
+                copier.textContent = 'Copier'
+                ligne.append(date, instance, code, copier)
+                liste.appendChild(ligne)
+            }
+            liste.hidden = codes.length === 0
+            aucun.hidden = codes.length > 0
+        }
+
+        let choisir = async bouton => {
+            let choix = bouton?.dataset.choix
+            if (!rapportAuto.choixValide(choix) || bouton.classList.contains('actif')) return
+            let accord = rapportAuto.creerAccord(choix)
+            await this.db.modifierData('configClient', configClient => { configClient.rapport_auto = accord })
+            await afficher()
+        }
+        boite.addEventListener('click', e => choisir(e.target.closest('.rapport-auto-btn')).catch(console.error))
+        boite.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            let bouton = e.target.closest('.rapport-auto-btn')
+            if (!bouton) return
+            e.preventDefault()
+            choisir(bouton).catch(console.error)
+        })
+        liste.addEventListener('click', async e => {
+            let bouton = e.target.closest('.rapport-auto-copier')
+            if (!bouton || !(await copierTexte(bouton.dataset.code))) return
+            bouton.textContent = 'Copié !'
+            setTimeout(() => { bouton.textContent = 'Copier' }, 2000)
+        })
+        // L'accueil prévient quand le joueur répond à la question ou qu'un rapport vient de partir.
+        document.addEventListener('itoria-rapport-auto', () => afficher().catch(console.error))
+        afficher().catch(console.error)
     }
 
     async launcher() {

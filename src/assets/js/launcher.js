@@ -192,6 +192,8 @@ class Launcher {
                     if (decision === 'reconnecter') aReconnecter.push(account.name)
                     await this.db.deleteData('accounts', account_ID)
                     if (account_ID == account_selected) {
+                        // Relu avant l'écriture : l'accueil a pu y ranger autre chose pendant l'appel réseau.
+                        configClient = await this.db.readData('configClient')
                         configClient.account_selected = null
                         await this.db.updateData('configClient', configClient)
                     }

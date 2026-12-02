@@ -154,6 +154,7 @@
 /* Barre du bas : compte + parametres */
 
 .home-footer {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -560,6 +561,7 @@
     color: #fff;
     font: 600 14px var(--v2-font);
     cursor: pointer;
+    white-space: nowrap;
     transition: background .15s;
 }
 
@@ -570,10 +572,15 @@
 /* Bandeau discret apres un plantage */
 
 .rapport-invitation {
+    /* Posé au-dessus de la barre du bas, pour ne pas écraser le compte ni les boutons. */
+    position: absolute;
+    left: 24px;
+    bottom: calc(100% + 8px);
+    max-width: calc(100% - 48px);
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 12px;
     padding: 6px 8px 6px 14px;
     border-radius: 12px;
     background: rgba(14, 14, 18, .6);
@@ -584,12 +591,37 @@
 }
 
 .rapport-invitation-texte {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
 }
 
 .rapport-invitation-ouvrir {
+    border: none;
+    border-radius: 9px;
+    padding: 5px 12px;
+    background: var(--v2-accent);
+    color: var(--v2-accent-contrast);
+    font: 700 13px var(--v2-font);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.rapport-invitation-ouvrir[hidden],
+.rapport-invitation-copier[hidden],
+.rapport-invitation-code[hidden] {
+    display: none;
+}
+
+/* Code du rapport envoye seul : jamais coupe, c'est la phrase qui se raccourcit. */
+.rapport-invitation-code {
+    flex-shrink: 0;
+    font: 700 13px ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: .06em;
+    color: var(--v2-accent);
+    user-select: text;
+}
+
+.rapport-invitation-copier {
+    flex-shrink: 0;
     border: none;
     border-radius: 9px;
     padding: 5px 12px;
@@ -870,4 +902,82 @@
     opacity: .45;
     cursor: not-allowed;
     filter: none;
+}
+
+/* Question unique : envoi automatique des journaux (meme carte que la fenetre de signalement) */
+
+.accord-carte {
+    position: relative;
+    /* Le texte défile, le titre et les trois réponses restent toujours visibles. */
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.accord-contenu {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 6px;
+}
+
+.accord-boutons {
+    flex: none;
+}
+
+.accord-croix {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    border: none;
+    background: none;
+    color: var(--v2-text-soft);
+    font: 700 24px var(--v2-font);
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 8px;
+}
+
+.accord-croix:hover {
+    background: var(--v2-soft-hover);
+    color: var(--v2-text);
+}
+
+.accord-liste {
+    margin: 4px 0 12px;
+    padding-left: 22px;
+    line-height: 1.5;
+    color: var(--v2-text-soft);
+}
+
+/* Trois reponses de meme poids : aucune n'est mise en avant. */
+.accord-boutons {
+    justify-content: stretch;
+}
+
+.accord-choix {
+    flex: 1 1 0;
+    min-width: 150px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 11px 12px;
+    border: 2px solid var(--v2-line);
+}
+
+.accord-choix:hover,
+.accord-choix:focus-visible {
+    border-color: var(--v2-accent);
+}
+
+.accord-precision {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--v2-text-soft);
+}
+
+.accord-carte:focus {
+    outline: none;
 }

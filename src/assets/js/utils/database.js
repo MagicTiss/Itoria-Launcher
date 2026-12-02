@@ -75,6 +75,20 @@ class database {
         }
     }
 
+    // Itoria : modifie une entrée en lisant et en écrivant dans le même tour de boucle, sans `await` entre les
+    // deux. Deux modifications lancées en même temps (envoi automatique en arrière-plan, clic dans les
+    // paramètres) ne peuvent donc pas s'écraser. `modifier` reçoit l'entrée et la change sur place.
+    // Renvoie l'entrée modifiée, ou undefined si elle n'existe pas.
+    async modifierData(tableName, modifier, key = 1) {
+        await this.initStore();
+        let tableData = this.store.get(tableName, []);
+        let data = tableData.find(item => item.ID === key);
+        if (!data) return undefined;
+        modifier(data);
+        this.store.set(tableName, tableData);
+        return data;
+    }
+
     async deleteData(tableName, key = 1) {
         await this.initStore();
         let tableData = this.store.get(tableName, []);

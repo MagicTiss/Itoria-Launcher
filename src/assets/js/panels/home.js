@@ -4,8 +4,10 @@
  */
 import { config, database, logger, changePanel, appdata, setStatus, pkg, popup, accountSelect, addAccount } from '../utils.js'
 import { escapeHTML, sanitizeHTML, openExternalLink } from '../utils/html.js'
-import FenetreRapport from '../utils/fenetre-rapport.js'
-const { ajouterAuTampon, plantageDepuis } = require('./assets/js/utils/rapport.js')
+import FenetreRapport, { lireDonneesRapport, copierTexte } from '../utils/fenetre-rapport.js'
+import FenetreAccord from '../utils/fenetre-accord.js'
+const { ajouterAuTampon, plantageDepuis, urlRapport } = require('./assets/js/utils/rapport.js')
+const rapportAuto = require('./assets/js/utils/rapport-auto.js')
 
 const { Launch, Microsoft } = require('minecraft-java-core')
 const { jetonAExpire, compteAOublier } = require('./assets/js/utils/connexion.js')
@@ -21,11 +23,14 @@ class Home {
         this.db = new database();
         this.news()
         this.socialLick()
-        this.instancesSelect()
+        let instancesPretes = this.instancesSelect()
         this.playerInfos()
         this.radioPlayer()
         document.querySelector('.settings-btn').addEventListener('click', e => changePanel('settings'))
         this.brancherRapport()
+        // Partie dont la fin n'a pas été vue (launcher fermé pendant le jeu) : traitée une fois la liste des
+        // instances connue, pour que le rapport porte la version du jeu.
+        instancesPretes.catch(err => console.error(err)).then(() => this.rattraperSession())
     }
 
     // « Signaler un problème » : la fenêtre lit les journaux en local, elle marche hors ligne et pendant une partie.
@@ -33,13 +38,16 @@ class Home {
     brancherRapport() {
         try {
             this.consoleTampon = null
+            this.versionInvitation = 0
+            this.fileEnvois = Promise.resolve()
             this.fenetreRapport = new FenetreRapport({
                 db: this.db,
                 pkg,
                 dossierDonnees: () => this.dossierDonnees(),
                 instanceActive: () => this.selectedInstance,
                 instances: () => this.instancesList,
-                consoleTampon: () => this.consoleTampon
+                consoleTampon: () => this.consoleTampon,
+                surFermeture: () => this.tenterQuestion()
             })
             document.querySelector('.rapport-btn').addEventListener('click', () => this.fenetreRapport.ouvrir())
             document.querySelector('.rapport-invitation-ouvrir').addEventListener('click', () => {
@@ -47,26 +55,251 @@ class Home {
                 this.fenetreRapport.ouvrir(this.instanceInvitation)
             })
             document.querySelector('.rapport-invitation-fermer').addEventListener('click', () => this.masquerInvitation())
+            document.querySelector('.rapport-invitation-copier').addEventListener('click', () => this.copierCodeInvitation())
         } catch (err) {
             console.error('[rapport] fenêtre indisponible', err)
+        }
+        // Envoi automatique : question d'accord, posée seulement quand l'accueil est affiché.
+        try {
+            this.fenetreAccord = new FenetreAccord()
+            let panneau = document.querySelector('.panel.home')
+            if (panneau) new MutationObserver(() => this.tenterQuestion()).observe(panneau, { attributes: true, attributeFilter: ['class'] })
+        } catch (err) {
+            console.error('[rapport-auto] question indisponible', err)
         }
     }
 
     masquerInvitation() {
+        this.versionInvitation++
         let invitation = document.querySelector('.rapport-invitation')
         if (invitation) invitation.hidden = true
     }
 
+    // Bandeau après un plantage. États : 'manuel' (bouton « Signaler le problème »), 'envoi' (envoi automatique
+    // en cours, aucun bouton), 'envoye' (code du rapport envoyé seul, bouton pour le copier).
+    // Renvoie un numéro : si le bandeau a changé ou a été masqué depuis, ce numéro n'est plus le bon.
+    afficherInvitation(etat, instance, code = '') {
+        let version = ++this.versionInvitation
+        let invitation = document.querySelector('.rapport-invitation')
+        if (!invitation) return version
+        this.instanceInvitation = instance
+        this.codeInvitation = etat === 'envoye' ? code : ''
+        let textes = {
+            manuel: 'Le jeu s\'est fermé sur un plantage.',
+            envoi: 'Le jeu s\'est fermé sur un plantage. Envoi automatique du rapport…',
+            envoye: 'Le jeu s\'est fermé sur un plantage. Rapport envoyé automatiquement :'
+        }
+        let texte = invitation.querySelector('.rapport-invitation-texte')
+        texte.textContent = textes[etat] || textes.manuel
+        texte.title = etat === 'envoye' ? 'Donnez ce code sur le Discord d\'Itoria avec une phrase qui explique le problème.' : ''
+        let valeur = invitation.querySelector('.rapport-invitation-code')
+        valeur.textContent = this.codeInvitation
+        valeur.hidden = etat !== 'envoye'
+        invitation.querySelector('.rapport-invitation-ouvrir').hidden = etat !== 'manuel'
+        let copier = invitation.querySelector('.rapport-invitation-copier')
+        copier.hidden = etat !== 'envoye'
+        copier.textContent = 'Copier le code'
+        clearTimeout(this.minuterieCopieInvitation)
+        invitation.hidden = false
+        return version
+    }
+
+    async copierCodeInvitation() {
+        if (!this.codeInvitation || !(await copierTexte(this.codeInvitation))) return
+        let copier = document.querySelector('.rapport-invitation-copier')
+        if (!copier) return
+        copier.textContent = 'Copié ! Donnez-le sur Discord'
+        clearTimeout(this.minuterieCopieInvitation)
+        this.minuterieCopieInvitation = setTimeout(() => { copier.textContent = 'Copier le code' }, 4000)
+    }
+
+    // Note la partie qui démarre : si le launcher est fermé avant la fin du jeu (réglage « Fermer le jeu si
+    // le launcher est fermé », ou launcher quitté), elle sera retrouvée au démarrage suivant.
+    async noterSession(instance, debut) {
+        try {
+            let session = rapportAuto.creerSession(instance, debut)
+            if (session) await this.db.modifierData('configClient', configClient => { configClient.rapport_session = session })
+        } catch (err) {
+            console.error('[rapport-auto] session non notée', err)
+        }
+    }
+
+    // Retire la partie notée, si c'est bien celle-là. Fait avant tout envoi : une partie n'est jamais traitée deux fois.
+    async oublierSession(session) {
+        try {
+            await this.db.modifierData('configClient', configClient => {
+                // Une note illisible est retirée aussi : elle ne servirait jamais.
+                let notee = rapportAuto.lireSession(configClient)
+                if (!notee || rapportAuto.memeSession(notee, session)) delete configClient.rapport_session
+            })
+        } catch (err) {
+            console.error('[rapport-auto] session non retirée', err)
+        }
+    }
+
+    // Démarrage du launcher : une partie notée et jamais traitée. Elle est retirée d'abord, puis traitée une
+    // seule fois si le joueur a choisi un envoi automatique. Sans réponse du joueur, rien ne part et la
+    // question n'est pas posée ici (elle viendra après la prochaine partie).
+    async rattraperSession() {
+        try {
+            let configClient = await this.db.readData('configClient')
+            if (!configClient || configClient.rapport_session === undefined) return
+            let session = rapportAuto.lireSession(configClient)
+            await this.oublierSession(session)
+            if (!session || this.lancementEnCours) return
+            let choix = rapportAuto.lireChoix(configClient)
+            if (!choix || choix === 'jamais') return
+            let plantage = Boolean(await plantageDepuis(await this.dossierDonnees(), session.instance, session.debut))
+            let origine = rapportAuto.decider({ plantage, choix })
+            if (origine) this.lancerEnvoiAuto({ instance: session.instance, debut: session.debut, origine, plantage, consoleTampon: null })
+        } catch (err) {
+            console.error('[rapport-auto] rattrapage', err)
+        }
+    }
+
     // Après la partie : un rapport de plantage ou un hs_err plus récent que le lancement fait apparaître le
     // bandeau. La lib ne transmet pas le code de sortie de Java ('close' reçoit « Minecraft closed »).
-    async verifierPlantage(instance, depuis) {
+    // Puis l'accord du joueur décide : envoi automatique, bandeau avec le bouton manuel, ou question unique.
+    // Rien ici ne bloque l'accueil ni ne laisse échapper d'exception.
+    async apresPartie(instance, debut, consoleTampon, demarre = true) {
         try {
-            if (!depuis || !(await plantageDepuis(await this.dossierDonnees(), instance, depuis))) return
-            this.instanceInvitation = instance
-            let invitation = document.querySelector('.rapport-invitation')
-            if (invitation) invitation.hidden = false
+            await this.oublierSession(rapportAuto.creerSession(instance, debut))
+            let plantage = false
+            try {
+                plantage = Boolean(debut) && Boolean(await plantageDepuis(await this.dossierDonnees(), instance, debut))
+            } catch (err) {
+                console.error('[rapport] contrôle du plantage', err)
+            }
+            // Un nouveau lancement a commencé pendant le contrôle : son bandeau masqué ne doit pas revenir.
+            let relance = this.debutLancement !== debut
+            // Java n'a jamais démarré (lancement interrompu) : pas de partie, donc ni envoi ni question.
+            if (!demarre) {
+                if (plantage && !relance) this.afficherInvitation('manuel', instance)
+                return
+            }
+            let choix = rapportAuto.lireChoix(await this.db.readData('configClient').catch(() => null))
+            let origine = rapportAuto.decider({ plantage, choix })
+            if (origine) return this.lancerEnvoiAuto({ instance, debut, origine, plantage, consoleTampon, discret: relance })
+            if (plantage && !relance) this.afficherInvitation('manuel', instance)
+            if (!choix && !relance) {
+                this.questionEnAttente = { instance, debut, plantage, consoleTampon }
+                this.tenterQuestion()
+            }
         } catch (err) {
-            console.error('[rapport] contrôle du plantage', err)
+            console.error('[rapport-auto] après la partie', err)
+        }
+    }
+
+    // Pose la question en attente si rien ne s'y oppose : accueil affiché, fenêtre de signalement fermée,
+    // aucun lancement en cours. Sinon elle attend (retour sur l'accueil, fermeture de la fenêtre de
+    // signalement) ; un nouveau lancement l'annule, elle reviendra après cette partie-là.
+    async tenterQuestion() {
+        try {
+            let attente = this.questionEnAttente
+            if (!attente || !this.fenetreAccord || this.fenetreAccord.ouverte || this.questionEnPreparation) return
+            if (this.fenetreRapport?.ouverte) return
+            if (!document.querySelector('.panel.home')?.classList.contains('active')) return
+            if (this.lancementEnCours) {
+                this.questionEnAttente = null
+                return
+            }
+            this.questionEnPreparation = true
+            let dejaRepondu
+            try {
+                dejaRepondu = rapportAuto.lireChoix(await this.db.readData('configClient'))
+            } finally {
+                this.questionEnPreparation = false
+            }
+            // Le joueur a répondu entre-temps dans Paramètres > Launcher : plus rien à demander.
+            if (dejaRepondu || this.questionEnAttente !== attente || this.fenetreRapport?.ouverte || this.fenetreAccord.ouverte) {
+                if (dejaRepondu) this.questionEnAttente = null
+                return
+            }
+            this.questionEnAttente = null
+            let choix = await this.fenetreAccord.demander()
+            if (!choix) return
+            let accord = rapportAuto.creerAccord(choix)
+            await this.db.modifierData('configClient', configClient => { configClient.rapport_auto = accord })
+            document.dispatchEvent(new CustomEvent('itoria-rapport-auto'))
+            // La partie qui vient de se fermer est concernée par ce choix : son envoi part aussitôt.
+            let origine = rapportAuto.decider({ plantage: attente.plantage, choix })
+            if (origine && !this.lancementEnCours) this.lancerEnvoiAuto({ ...attente, origine })
+        } catch (err) {
+            console.error('[rapport-auto] question', err)
+        }
+    }
+
+    // Met un envoi automatique dans la file (un seul à la fois) et rend la main tout de suite.
+    // Après un plantage, le bandeau suit l'envoi ; `discret` le laisse masqué (nouveau lancement déjà en cours).
+    // `debut` (heure du clic sur « Jouer ») sert à ne joindre que les rapports de plantage de cette partie.
+    lancerEnvoiAuto({ instance, debut, origine, plantage, consoleTampon = null, discret = false }) {
+        let version = plantage && !discret ? this.afficherInvitation('envoi', instance) : null
+        this.fileEnvois = (this.fileEnvois || Promise.resolve())
+            .then(() => this.envoiAuto({ instance, debut, origine, consoleTampon, version }))
+            .catch(err => console.error('[rapport-auto] envoi', err?.message))
+    }
+
+    // Prépare, vérifie et envoie en arrière-plan. Ne lève jamais d'exception. Si la vérification finale trouve
+    // encore une valeur personnelle, rien ne part : seules les catégories vont en console.
+    async envoiAuto({ instance, debut, origine, consoleTampon, version }) {
+        let resultat
+        try {
+            // L'accueil se rétablit d'abord ; l'anonymisation rend ensuite la main entre deux fichiers.
+            await new Promise(resoudre => setTimeout(resoudre, 500))
+            // Accord relu au dernier moment : le joueur a pu passer à « Jamais » pendant l'attente dans la file.
+            let donnees = await lireDonneesRapport(this.db)
+            let choix = rapportAuto.lireChoix(donnees.configClient)
+            if (rapportAuto.decider({ plantage: origine === 'auto-plantage', choix }) !== origine) {
+                resultat = { ok: false, raison: 'accord' }
+            } else {
+                // envoyerAuto ne prépare ni n'envoie rien pendant une pause (donnees.configClient.rapport_auto_pause).
+                resultat = await rapportAuto.envoyerAuto({
+                    ...donnees,
+                    url: urlRapport(pkg),
+                    origine,
+                    debut,
+                    dossierDonnees: await this.dossierDonnees(),
+                    instance,
+                    consoleTampon,
+                    instances: this.instancesList,
+                    urlLauncher: pkg.url,
+                    versionLauncher: pkg.version
+                })
+            }
+        } catch (err) {
+            console.error('[rapport-auto] préparation', err?.message)
+            resultat = { ok: false, raison: 'erreur' }
+        }
+        try {
+            if (resultat.ok) {
+                await this.db.modifierData('configClient', configClient => {
+                    configClient.rapports_auto_codes = rapportAuto.ajouterCode(rapportAuto.lireCodes(configClient), resultat.entree)
+                })
+                document.dispatchEvent(new CustomEvent('itoria-rapport-auto'))
+            } else if (resultat.raison === 'compte-inconnu') {
+                console.warn('[rapport-auto] envoi bloqué : le compte de cette partie n\'est plus enregistré dans le launcher')
+            } else if (resultat.raison === 'restes') {
+                console.warn(`[rapport-auto] envoi bloqué, informations restantes : ${(resultat.categories || []).join(', ')}`)
+            } else if (resultat.raison === 'pause') {
+                console.warn('[rapport-auto] rapport non envoyé : envois automatiques suspendus jusqu\'à l\'heure suivante (refus du serveur)')
+            } else if (resultat.raison !== 'aucun-journal' && resultat.raison !== 'accord') {
+                console.warn(`[rapport-auto] rapport non envoyé : ${resultat.raison} ${resultat.type || ''} ${resultat.statut || ''}`)
+            }
+            // Refus du serveur (429, 503) : les envois automatiques s'arrêtent jusqu'à l'heure suivante.
+            // La fenêtre « Signaler un problème » n'est pas concernée.
+            if (rapportAuto.doitSuspendre(resultat)) {
+                await this.db.modifierData('configClient', configClient => {
+                    configClient.rapport_auto_pause = rapportAuto.finDePause()
+                })
+            }
+        } catch (err) {
+            console.error('[rapport-auto] historique', err?.message)
+        }
+        // Bandeau du plantage : le code si le rapport est parti, sinon le bouton manuel. Pas touché s'il a été
+        // masqué ou remplacé depuis (croix, nouveau lancement).
+        if (version !== null && version === this.versionInvitation) {
+            if (resultat.ok) this.afficherInvitation('envoye', instance, resultat.entree.code)
+            else this.afficherInvitation('manuel', instance)
         }
     }
 
@@ -336,7 +569,10 @@ class Home {
         if (this.lancementEnCours) return
         this.lancementEnCours = true
         this.debutLancement = Date.now()
+        let debutLancement = this.debutLancement
         this.masquerInvitation()
+        // La question d'accord restée en attente concernait la partie d'avant : elle reviendra après celle-ci.
+        this.questionEnAttente = null
 
         let playInstanceBTN = document.querySelector('.play-instance')
         let infoStartingBOX = document.querySelector('.info-starting-game')
@@ -418,6 +654,7 @@ class Home {
 
         // Sortie du jeu gardée en mémoire pour un éventuel signalement (jamais écrite sur le disque).
         this.consoleTampon = { instance: options.name, debut: Date.now(), lignes: [], octets: 0 }
+        let sortieDuJeu = this.consoleTampon
 
         let launch, opt, session
         try {
@@ -452,6 +689,8 @@ class Home {
             if (!premierData) return
             premierData = false
             window.removeEventListener('unhandledrejection', surRejet)
+            // Java démarre : la partie est notée pour l'envoi automatique (voir rattraperSession).
+            this.noterSession(options.name, debutLancement)
             session.avantJava()
             session.terminer('lance').catch(console.error)
         })
@@ -512,7 +751,8 @@ class Home {
             retablir()
             new logger(pkg.name, '#7289da');
             console.log('Close');
-            this.verifierPlantage(options.name, this.debutLancement)
+            // Sans attendre : le contrôle du plantage et l'envoi automatique tournent en arrière-plan.
+            this.apresPartie(options.name, debutLancement, sortieDuJeu, !premierData)
         });
 
         launch.on('error', err => {
@@ -535,6 +775,7 @@ class Home {
 
             // Erreur fatale : la lib s'arrête là.
             window.removeEventListener('unhandledrejection', surRejet)
+            this.oublierSession(rapportAuto.creerSession(options.name, debutLancement))
             let popupError = new popup()
 
             popupError.openPopup({

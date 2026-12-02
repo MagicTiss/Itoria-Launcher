@@ -219,9 +219,11 @@ class Login {
         } else {
             account = await this.db.createData('accounts', connectionData)
         }
-        let instanceSelect = configClient.instance_select
         // Serveur injoignable : aucune instance à contrôler, le compte est quand même enregistré.
         let instancesList = await config.getInstanceList().catch(() => [])
+        // Relu après l'appel réseau : l'accueil a pu y ranger autre chose entre-temps (envoi automatique).
+        configClient = await this.db.readData('configClient');
+        let instanceSelect = configClient.instance_select
         configClient.account_selected = account.ID;
 
         for (let instance of instancesList) {
@@ -237,7 +239,13 @@ class Login {
             }
         }
 
-        await this.db.updateData('configClient', configClient);
+        // setStatus (réseau) a pu être attendu dans la boucle : seules les deux clés concernées sont écrites,
+        // sur l'entrée relue à cet instant, pour ne rien effacer de ce que l'accueil a rangé entre-temps.
+        let instanceChoisie = configClient.instance_select
+        await this.db.modifierData('configClient', actuel => {
+            actuel.account_selected = account.ID;
+            actuel.instance_select = instanceChoisie;
+        });
         await addAccount(account);
         await accountSelect(account);
         // Le bouton « annuler » ne sert qu'à l'ajout depuis les paramètres : masqué une fois le compte enregistré.

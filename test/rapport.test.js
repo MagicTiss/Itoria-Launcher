@@ -348,10 +348,26 @@ test('31. envoyerRapport : réponses du serveur, délai, en-têtes, refus', asyn
     for (let secret of ['Joueur_Test', 'jeton-secret-du-test-123456', 'alice']) assert.ok(!json.includes(secret))
     assert.equal(recu.entetes['content-type'], 'application/gzip')
     assert.equal(recu.entetes['x-itoria-rapport'], '1')
+    // origine répétée en en-tête : « manuel » pour la fenêtre (et pour un rapport sans champ origine)
+    assert.equal(recu.entetes['x-itoria-origine'], 'manuel')
     assert.equal(recu.entetes['user-agent'], 'Itoria-Launcher/2.1.0')
     assert.equal(recu.entetes['content-encoding'], undefined)
-    let permis = new Set(['content-type', 'x-itoria-rapport', 'user-agent', 'host', 'content-length', 'accept', 'accept-encoding', 'connection'])
+    let permis = new Set(['content-type', 'x-itoria-rapport', 'x-itoria-origine', 'user-agent', 'host', 'content-length', 'accept', 'accept-encoding', 'connection'])
     assert.deepEqual(Object.keys(recu.entetes).filter(nom => !permis.has(nom)), [])
+
+    let sansOrigine = { ...rapport }
+    delete sansOrigine.origine
+    await R.envoyerRapport(url, sansOrigine, options)
+    assert.equal(recu.entetes['x-itoria-origine'], 'manuel')
+    for (let origine of ['auto-plantage', 'auto-partie']) {
+        await R.envoyerRapport(url, { ...rapport, origine }, options)
+        assert.equal(recu.entetes['x-itoria-origine'], origine)
+        assert.equal(JSON.parse(zlib.gunzipSync(recu.corps).toString('utf8')).origine, origine)
+    }
+    // origine inconnue : rien ne part
+    recu = null
+    await assert.rejects(R.envoyerRapport(url, { ...rapport, origine: 'autre' }, options), e => e.type === 'origine')
+    assert.equal(recu, null)
 
     for (let [statut, type] of [[413, 'trop-gros'], [429, 'trop-souvent'], [503, 'indisponible'], [500, 'inattendu'], [404, 'inattendu'], [301, 'inattendu'], [200, 'inattendu']]) {
         reponse = { statut, corps: '{"code":"ITO-K7MQ3P","expire":"2026-12-31"}' }

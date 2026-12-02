@@ -40,7 +40,9 @@
             </div>
             <div class="rapport-invitation" hidden>
                 <span class="rapport-invitation-texte">Le jeu s'est fermé sur un plantage.</span>
+                <span class="rapport-invitation-code" hidden></span>
                 <button type="button" class="rapport-invitation-ouvrir">Signaler le problème</button>
+                <button type="button" class="rapport-invitation-copier" title="Donnez ce code sur le Discord d'Itoria avec une phrase qui explique le problème." hidden>Copier le code</button>
                 <button type="button" class="rapport-invitation-fermer" title="Masquer">×</button>
             </div>
             <div class="footer-actions">
@@ -146,6 +148,32 @@
                     <button type="button" class="rapport-bouton rapport-principal rapport-fermer">Fermer</button>
                 </div>
             </section>
+        </div>
+    </div>
+
+    <div class="rapport-fond accord-fond" hidden>
+        <div class="rapport-carte accord-carte" role="dialog" aria-modal="true" aria-labelledby="accord-titre" aria-describedby="accord-resume" tabindex="-1">
+            <button type="button" class="accord-croix" title="Fermer sans choisir" aria-label="Fermer sans choisir">×</button>
+            <h2 id="accord-titre" class="rapport-titre">Envoyer les journaux automatiquement ?</h2>
+            <div class="accord-contenu">
+            <p id="accord-resume" class="rapport-texte">Pour aider l'équipe d'Itoria à corriger les bugs du modpack, le launcher peut envoyer tout seul les journaux du jeu quand une partie se termine. Vous choisissez une seule fois.</p>
+            <div class="rapport-etiquette">Ce qui serait envoyé :</div>
+            <ul class="accord-liste">
+                <li>les journaux du jeu et du launcher ;</li>
+                <li>la liste de vos mods ;</li>
+                <li>une fiche technique (système, mémoire, versions, réglages du launcher).</li>
+            </ul>
+            <div class="rapport-etiquette">Ce qui est retiré avant l'envoi :</div>
+            <p class="rapport-texte">Avant l'envoi, le launcher retire sur votre ordinateur votre pseudo, vos identifiants, vos jetons de connexion, les chemins de vos dossiers, le nom de votre ordinateur, les messages du chat et les adresses IP. S'il retrouve encore une de ces informations, rien n'est envoyé.</p>
+            <p class="rapport-texte">Certains mods écrivent des noms d'autres joueurs que le launcher ne sait pas toujours reconnaître, et les envois automatiques ne sont pas relus avant de partir.</p>
+            <div class="rapport-encadre">Les rapports sont envoyés à launcher.magictiss.com, gardés 30 jours puis supprimés, et réservés à l'équipe d'Itoria. Vous pouvez changer d'avis à tout moment dans Paramètres &gt; Launcher. Le bouton « Signaler un problème » reste disponible quel que soit votre choix.</div>
+            <p class="rapport-aide">Si vous avez moins de 15 ans, montrez cette fenêtre à un parent avant de choisir.</p>
+            </div>
+            <div class="rapport-boutons accord-boutons">
+                <button type="button" class="rapport-bouton accord-choix" data-choix="toujours">Toujours<span class="accord-precision">après chaque partie</span></button>
+                <button type="button" class="rapport-bouton accord-choix" data-choix="plantage">Après un plantage<span class="accord-precision">seulement si le jeu plante</span></button>
+                <button type="button" class="rapport-bouton accord-choix" data-choix="jamais">Jamais<span class="accord-precision">rien n'est envoyé seul</span></button>
+            </div>
         </div>
     </div>
 

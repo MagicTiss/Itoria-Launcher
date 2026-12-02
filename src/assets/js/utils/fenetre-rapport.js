@@ -8,11 +8,9 @@ import { isSafeExternalURL } from './html.js'
 
 const anonymiseur = require('./assets/js/utils/anonymiser.js')
 const rapports = require('./assets/js/utils/rapport.js')
-const os = require('os')
 const { ipcRenderer, shell } = require('electron')
 
 const DISCORD = 'https://discord.gg/pngTpWrAC9'
-const DOMAINES_AUTORISES = ['magictiss.com']
 
 const TITRES = {
     preparation: 'Signaler un problème',
@@ -53,6 +51,29 @@ const MESSAGES_ECHEC = {
 const MESSAGE_SECURITE = 'Le launcher n\'a pas pu retirer toutes vos informations personnelles. Par sécurité, rien n\'a été envoyé. '
     + 'Prévenez l\'équipe sur Discord, sans envoyer le journal.'
 
+// Ce que la préparation d'un rapport lit dans la base : tous les comptes (leurs valeurs sont retirées des
+// journaux), les réglages, le compte actif, et le dossier appData demandé au processus principal.
+export async function lireDonneesRapport(db) {
+    let comptes = await db.readAllData('accounts').catch(() => [])
+    let configClient = await db.readData('configClient').catch(() => null)
+    let compte = configClient ? await db.readData('accounts', configClient.account_selected).catch(() => null) : null
+    let appData = await ipcRenderer.invoke('appData').catch(() => null)
+    return { comptes, configClient, compte, appData }
+}
+
+// Copie un texte dans le presse-papiers (Electron, sinon le navigateur). Renvoie true si la copie est faite.
+export async function copierTexte(texte) {
+    try {
+        require('electron').clipboard.writeText(texte)
+        return true
+    } catch { }
+    try {
+        await navigator.clipboard.writeText(texte)
+        return true
+    } catch { }
+    return false
+}
+
 function creer(balise, classe, texte) {
     let element = document.createElement(balise)
     if (classe) element.className = classe
@@ -67,8 +88,10 @@ function dateFrancaise(iso) {
 }
 
 export default class FenetreRapport {
-    constructor({ db, pkg, dossierDonnees, instanceActive, instances, consoleTampon }) {
+    constructor({ db, pkg, dossierDonnees, instanceActive, instances, consoleTampon, surFermeture = null }) {
         this.db = db
+        // Appelée après chaque fermeture : l'accueil y affiche la question d'accord restée en attente.
+        this.surFermeture = surFermeture
         this.pkg = pkg
         this.dossierDonnees = dossierDonnees
         this.instanceActive = instanceActive
@@ -196,6 +219,9 @@ export default class FenetreRapport {
         this.infosPrepare = null
         this.contexte = null
         this.focusAvant?.focus?.()
+        try {
+            this.surFermeture?.()
+        } catch { }
     }
 
     listeServeur() {
@@ -213,31 +239,6 @@ export default class FenetreRapport {
         this.boutonEnvoyer.disabled = !(this.pret && this.rapport && this.accord.checked && !this.corpsTropGros && journaux > 0 && !this.envoiEnCours)
     }
 
-    // Valeurs à retirer : tous les comptes de la base, le système et les dossiers. Elles ne servent qu'à ça.
-    async creerContexte(dossierInstance) {
-        let comptes = await this.db.readAllData('accounts').catch(() => [])
-        let configClient = await this.db.readData('configClient').catch(() => null)
-        let appData = await ipcRenderer.invoke('appData').catch(() => null)
-        let utilisateurs = [process.env.USER, process.env.USERNAME, process.env.LOGNAME]
-        try {
-            utilisateurs.push(os.userInfo().username)
-        } catch { }
-        let machines = [process.env.COMPUTERNAME, process.env.USERDOMAIN, process.env.HOSTNAME]
-        try {
-            machines.push(os.hostname())
-        } catch { }
-        let serveurs = []
-        try {
-            serveurs.push(new URL(this.pkg.url).hostname)
-        } catch { }
-        for (let bloc of this.listeServeur()) if (bloc?.status?.ip) serveurs.push(bloc.status.ip)
-        return anonymiseur.creerContexte({
-            comptes, idActif: configClient?.account_selected, homedir: os.homedir(), appData,
-            dossierDonnees: this.dossier, dossierInstance, utilisateurs, machines,
-            serveursAutorises: serveurs, domainesAutorises: DOMAINES_AUTORISES
-        })
-    }
-
     // Lit, anonymise et affiche les fichiers de l'instance. Une lecture périmée (instance changée) est ignorée.
     async preparer(instance) {
         let generation = ++this.generation
@@ -250,16 +251,16 @@ export default class FenetreRapport {
         await new Promise(resoudre => setTimeout(resoudre, 0))
         let resultat = { instance, prepares: [], ignores: [], infos: null, bloc: null, contexte: anonymiseur.creerContexte() }
         try {
-            let tampon = this.consoleTampon()
-            let inv = instance ? await rapports.inventaire({ dossierDonnees: this.dossier, instance, consoleTampon: tampon }) : { fichiers: [], ignores: [], dossierInstance: null }
-            let collecte = await rapports.collecter({ inventaire: inv, consoleTampon: tampon })
-            let contexte = await this.creerContexte(inv.dossierInstance)
-            if (generation !== this.generation) return
-            let bloc = this.listeServeur().find(element => element?.name === instance) || null
-            let configClient = await this.db.readData('configClient').catch(() => null)
-            let compte = configClient ? await this.db.readData('accounts', configClient.account_selected).catch(() => null) : null
-            let infos = instance ? await rapports.collecterInfos({ dossierDonnees: this.dossier, instance, bloc, configClient, compte, versionLauncher: this.pkg.version }) : null
-            resultat = { instance, prepares: rapports.preparerFichiers(collecte, contexte), ignores: collecte.ignores, infos, bloc, contexte }
+            // La lecture et l'anonymisation sont dans rapport.js (sans DOM), partagées avec l'envoi automatique.
+            resultat = await rapports.preparerInstance({
+                ...(await lireDonneesRapport(this.db)),
+                dossierDonnees: this.dossier,
+                instance,
+                consoleTampon: this.consoleTampon(),
+                instances: this.listeServeur(),
+                urlLauncher: this.pkg.url,
+                versionLauncher: this.pkg.version
+            })
         } catch (err) {
             console.error('[rapport] préparation', err)
         }
@@ -350,24 +351,16 @@ export default class FenetreRapport {
         this.pret = false
         this.majEnvoyer()
         try {
-            let contexte = this.contexte || anonymiseur.creerContexte()
-            let texteDescription = this.description.value.slice(0, 1000)
-            let description = anonymiseur.anonymiser(texteDescription, contexte, { type: 'description' })
-            let infos = this.infosDonnees ? rapports.preparerInfos(rapports.ficheTechnique(this.infosDonnees, { description: texteDescription }), contexte) : null
-            let choisis = this.prepares.filter(prepare => this.selection.has(prepare.fichier.id))
-            let { gardes, retires } = rapports.plafonner(choisis.map(prepare => prepare.fichier))
-            let remplacements = anonymiseur.compteursVides()
-            for (let prepare of choisis) if (gardes.includes(prepare.fichier)) anonymiseur.additionnerCompteurs(remplacements, prepare.compteurs)
-            // La description figure dans la fiche : ses remplacements y sont déjà comptés.
-            if (infos) anonymiseur.additionnerCompteurs(remplacements, infos.compteurs)
-            let rapport = rapports.construireRapport({
-                launcher: this.pkg.version,
-                instance: this.instance || '',
-                minecraft: this.bloc?.loader?.minecraft_version || 'inconnu',
-                loader: { type: this.bloc?.loader?.loader_type || 'inconnu', version: this.bloc?.loader?.loader_version || 'inconnu' },
-                description: description.texte,
-                fichiers: infos ? [...gardes, infos.fichier] : gardes,
-                remplacements
+            let { rapport, infos, retires } = rapports.assemblerRapport({
+                prepares: this.prepares,
+                selection: [...this.selection],
+                infosDonnees: this.infosDonnees,
+                contexte: this.contexte,
+                description: this.description.value,
+                instance: this.instance,
+                bloc: this.bloc,
+                versionLauncher: this.pkg.version,
+                origine: 'manuel'
             })
             let corps = await rapports.compresser(rapport)
             if (version !== this.versionRapport || !this.ouverte) return
@@ -445,18 +438,7 @@ export default class FenetreRapport {
     async copier() {
         let code = this.dernierCode
         if (!code) return
-        let copie = false
-        try {
-            require('electron').clipboard.writeText(code)
-            copie = true
-        } catch { }
-        if (!copie) {
-            try {
-                await navigator.clipboard.writeText(code)
-                copie = true
-            } catch { }
-        }
-        if (!copie) return
+        if (!(await copierTexte(code))) return
         this.boutonCopier.textContent = 'Code copié !'
         clearTimeout(this.minuterieCopie)
         this.minuterieCopie = setTimeout(() => { this.boutonCopier.textContent = 'Copier le code' }, 2000)

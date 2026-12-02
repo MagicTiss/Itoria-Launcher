@@ -4,6 +4,8 @@
 // À déposer HORS de la racine web (par exemple /var/www/rapports-itoria-outils/ ou le dossier personnel),
 // puis lancer avec l'utilisateur du serveur web, propriétaire des rapports :
 //   sudo -u www-data php rapports.php                              30 derniers rapports
+//   sudo -u www-data php rapports.php --origine auto-plantage      30 derniers rapports de cette origine
+//                                                                  (manuel, auto-plantage, auto-partie, ou auto pour les deux)
 //   sudo -u www-data php rapports.php ITO-K7MQ3P                   résumé automatique puis texte complet
 //   sudo -u www-data php rapports.php k7mq3p --extraire <dossier>  écrit <dossier>/ITO-K7MQ3P.txt (droits 0600)
 //   sudo -u www-data php rapports.php ITO-K7MQ3P --supprimer       demande d'effacement (confirmation demandée)
@@ -24,6 +26,8 @@ umask(0077);
 define('STOCKAGE', rtrim(getenv('ITORIA_RAPPORTS') ?: '/var/www/rapports-itoria', '/'));
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const RETENTION_JOURS = 30;
+// Origine d'un rapport : fenêtre « Signaler un problème », ou envoi automatique accepté par le joueur.
+const ORIGINES = ['manuel', 'auto-plantage', 'auto-partie'];
 // Contrôles ASCII (sauf \t et \n), contrôles C1 (dont U+009B, CSI sur 8 bits) et marques bidirectionnelles.
 const CONTROLES = '/[\x{0000}-\x{0008}\x{000B}-\x{001F}\x{007F}-\x{009F}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
 
@@ -138,23 +142,38 @@ function lireRapport(string $code): string
     return propre($texte);
 }
 
-function lister(): void
+// Origine écrite dans l'index ; absente pour les rapports d'avant l'envoi automatique, tous manuels.
+function origineDe(array $d): string
+{
+    $origine = $d['origine'] ?? 'manuel';
+    return is_string($origine) && in_array($origine, ORIGINES, true) ? $origine : 'manuel';
+}
+
+// $filtre : null (tout), une valeur de ORIGINES, ou « auto » pour les deux origines automatiques.
+function lister(?string $filtre = null): void
 {
     $lignes = @file(STOCKAGE . '/index.jsonl', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    if ($lignes === false || count($lignes) === 0) {
-        sortir('Aucun rapport.', 0);
-    }
-    printf("%-11s %-25s %-20s %-8s %-8s %s\n", 'Code', 'Reçu', 'Instance', 'Launcher', 'Système', 'Plantage');
-    foreach (array_slice($lignes, -30) as $ligne) {
+    $rapports = [];
+    foreach ($lignes ?: [] as $ligne) {
         $d = json_decode($ligne, true);
         if (!is_array($d)) {
             continue;
         }
+        $origine = origineDe($d);
+        if ($filtre === null || $origine === $filtre || ($filtre === 'auto' && $origine !== 'manuel')) {
+            $rapports[] = $d;
+        }
+    }
+    if (count($rapports) === 0) {
+        sortir($filtre === null ? 'Aucun rapport.' : "Aucun rapport d'origine « $filtre ».", 0);
+    }
+    printf("%-11s %-25s %-20s %-8s %-8s %-8s %s\n", 'Code', 'Reçu', 'Instance', 'Launcher', 'Système', 'Plantage', 'Origine');
+    foreach (array_slice($rapports, -30) as $d) {
         $code = (string) ($d['code'] ?? '?');
         $fichier = STOCKAGE . '/' . basename($code) . '.txt.gz';
         $existe = !is_file($fichier) ? ' (supprimé)' : (filemtime($fichier) < limiteRetention() ? ' (périmé, illisible)' : '');
-        printf("%-11s %-25s %-20s %-8s %-8s %s%s\n", propre($code), propre((string) ($d['recu'] ?? '')), propre((string) ($d['instance'] ?? '')),
-            propre((string) ($d['launcher'] ?? '')), propre((string) ($d['plateforme'] ?? '')), propre((string) ($d['plantage'] ?? '')), $existe);
+        printf("%-11s %-25s %-20s %-8s %-8s %-8s %s%s\n", propre($code), propre((string) ($d['recu'] ?? '')), propre((string) ($d['instance'] ?? '')),
+            propre((string) ($d['launcher'] ?? '')), propre((string) ($d['plateforme'] ?? '')), propre((string) ($d['plantage'] ?? '')), origineDe($d), $existe);
     }
 }
 
@@ -172,7 +191,13 @@ function resume(string $texte): string
     $erreurs = [];
     $vues = [];
     $mods = [];
+    // Rapport d'avant l'envoi automatique : pas de ligne « Origine », il est manuel.
+    $origine = 'manuel';
     foreach ($lignes as $i => $ligne) {
+        if ($section === null && preg_match('/^Origine : (manuel|auto-plantage|auto-partie)$/', $ligne, $m)) {
+            $origine = $m[1];
+            continue;
+        }
         if (preg_match('/^===== .* \((latest|precedent|plantage|java|console|synchro|infos), coupé/u', $ligne, $m)) {
             $section = $m[1];
             continue;
@@ -213,6 +238,12 @@ function resume(string $texte): string
         }
     }
     $sortie[] = '===== Résumé automatique =====';
+    $libelles = [
+        'manuel' => 'manuel (fenêtre « Signaler un problème »)',
+        'auto-plantage' => 'auto-plantage (envoi automatique après un plantage)',
+        'auto-partie' => 'auto-partie (envoi automatique après une partie sans plantage)',
+    ];
+    $sortie[] = 'Origine : ' . $libelles[$origine];
     if ($descriptionPlantage !== null) {
         $sortie[] = 'Plantage : ' . $descriptionPlantage;
     }
@@ -274,6 +305,14 @@ if (($arguments[0] ?? null) === '--purger') {
 }
 if (count($arguments) === 0) {
     lister();
+    exit(0);
+}
+if ($arguments[0] === '--origine') {
+    $filtre = $arguments[1] ?? '';
+    if ($filtre !== 'auto' && !in_array($filtre, ORIGINES, true)) {
+        sortir('Origine attendue : manuel, auto-plantage, auto-partie ou auto (les deux origines automatiques).');
+    }
+    lister($filtre);
     exit(0);
 }
 $code = normaliserCode($arguments[0]);

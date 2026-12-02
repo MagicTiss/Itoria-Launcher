@@ -1,8 +1,10 @@
 // Itoria : préparation et envoi d'un signalement de problème. Partie sans DOM, testée avec node --test.
-// Chargé par require() depuis la fenêtre de signalement (utils/fenetre-rapport.js) et l'accueil.
+// Chargé par require() depuis la fenêtre de signalement (utils/fenetre-rapport.js), l'envoi automatique
+// (utils/rapport-auto.js) et l'accueil.
 //
 // Lecture seule et locale : rien n'est écrit, déplacé ni supprimé dans le dossier du jeu, et rien ne part
-// sur le réseau avant le clic sur « Envoyer ». Les tailles sont plafonnées à la lecture (jamais de lecture
+// sur le réseau avant le clic sur « Envoyer », ou sans l'accord donné une fois pour l'envoi automatique
+// (« Après un plantage » ou « Toujours »). Les tailles sont plafonnées à la lecture (jamais de lecture
 // entière d'un fichier de taille inconnue) et aucune fonction de collecte ne lève d'exception.
 'use strict'
 
@@ -40,6 +42,9 @@ const CONSOLE_MAX_OCTETS = MIO
 const DELAI_ENVOI = 30000
 
 const IDS = Object.freeze(['latest', 'precedent', 'plantage', 'java', 'console', 'synchro', 'infos'])
+// Origine d'un rapport : fenêtre de signalement, ou envoi automatique après un plantage ou une partie.
+const ORIGINES = Object.freeze(['manuel', 'auto-plantage', 'auto-partie'])
+const DOMAINES_AUTORISES = Object.freeze(['magictiss.com'])
 // Code renvoyé par le serveur : « ITO- » et 6 symboles sans 0, O, 1, I ni L.
 const CODE_VALIDE = /^ITO-[2-9A-HJKMNP-Z]{6}$/
 const DATE_VALIDE = /^\d{4}-\d{2}-\d{2}$/
@@ -689,24 +694,40 @@ function geler(objet) {
 }
 
 // Anonymise les fichiers collectés. Chaque fichier préparé est gelé : l'aperçu et l'envoi lisent le même objet.
+function preparerUnFichier(fichier, contexte) {
+    let { texte, compteurs } = anonymiseur.anonymiser(fichier.contenu, contexte, { type: fichier.id })
+    return geler({
+        fichier: {
+            id: fichier.id,
+            libelle: libelleFichier(fichier.id, fichier.date),
+            date: new Date(fichier.date).toISOString(),
+            tailleOrigine: fichier.tailleOrigine,
+            coupe: Boolean(fichier.coupe),
+            contenu: texte
+        },
+        coche: Boolean(fichier.coche),
+        compteurs
+    })
+}
+
 function preparerFichiers(collecte, contexte) {
     let fichiers = Array.isArray(collecte?.fichiers) ? collecte.fichiers : []
     for (let fichier of fichiers) anonymiseur.decouvrirJoueurs(fichier.contenu, contexte)
+    return fichiers.map(fichier => preparerUnFichier(fichier, contexte))
+}
+
+// Même résultat que preparerFichiers, mais `pause()` est attendue entre deux fichiers : l'envoi automatique
+// rend ainsi la main à l'interface pendant l'anonymisation.
+async function preparerFichiersParEtapes(collecte, contexte, pause) {
+    let fichiers = Array.isArray(collecte?.fichiers) ? collecte.fichiers : []
+    for (let fichier of fichiers) {
+        anonymiseur.decouvrirJoueurs(fichier.contenu, contexte)
+        await pause()
+    }
     let prepares = []
     for (let fichier of fichiers) {
-        let { texte, compteurs } = anonymiseur.anonymiser(fichier.contenu, contexte, { type: fichier.id })
-        prepares.push(geler({
-            fichier: {
-                id: fichier.id,
-                libelle: libelleFichier(fichier.id, fichier.date),
-                date: new Date(fichier.date).toISOString(),
-                tailleOrigine: fichier.tailleOrigine,
-                coupe: Boolean(fichier.coupe),
-                contenu: texte
-            },
-            coche: Boolean(fichier.coche),
-            compteurs
-        }))
+        prepares.push(preparerUnFichier(fichier, contexte))
+        await pause()
     }
     return prepares
 }
@@ -738,10 +759,11 @@ function plafonner(fichiers, max = MAX_TOTAL) {
 
 // Rapport v1, gelé en profondeur : l'aperçu affiche CET objet et l'envoi le sérialise.
 function construireRapport({ cree = new Date().toISOString(), launcher, plateforme = process.platform, arch = process.arch,
-    instance, minecraft = 'inconnu', loader = {}, description = '', fichiers = [], remplacements = {} } = {}) {
+    instance, minecraft = 'inconnu', loader = {}, description = '', fichiers = [], remplacements = {}, origine = 'manuel' } = {}) {
     let ordre = id => IDS.indexOf(id)
     return geler({
         v: 1,
+        origine: ORIGINES.includes(origine) ? origine : 'manuel',
         cree,
         launcher: String(launcher ?? ''),
         plateforme,
@@ -763,6 +785,81 @@ function construireRapport({ cree = new Date().toISOString(), launcher, platefor
 }
 
 // Texte soumis à la vérification finale : la description et chaque contenu, en JSON (chemins échappés compris).
+// Valeurs à retirer : tous les comptes de la base, le système et les dossiers. Elles ne servent qu'à ça.
+// Sans DOM ni base : l'appelant fournit les comptes, le compte actif et le dossier appData.
+function contexteAnonymisation({ comptes = [], idActif = null, appData = null, dossierDonnees = null, dossierInstance = null,
+    urlLauncher = '', instances = [], systeme = require('os'), env = process.env } = {}) {
+    let utilisateurs = [env.USER, env.USERNAME, env.LOGNAME]
+    try {
+        utilisateurs.push(systeme.userInfo().username)
+    } catch { }
+    let machines = [env.COMPUTERNAME, env.USERDOMAIN, env.HOSTNAME]
+    try {
+        machines.push(systeme.hostname())
+    } catch { }
+    let serveurs = []
+    try {
+        serveurs.push(new URL(urlLauncher).hostname)
+    } catch { }
+    for (let bloc of Array.isArray(instances) ? instances : []) if (bloc?.status?.ip) serveurs.push(bloc.status.ip)
+    let homedir = null
+    try {
+        homedir = systeme.homedir()
+    } catch { }
+    return anonymiseur.creerContexte({
+        comptes: Array.isArray(comptes) ? comptes : [], idActif, homedir, appData,
+        dossierDonnees, dossierInstance, utilisateurs, machines,
+        serveursAutorises: serveurs, domainesAutorises: [...DOMAINES_AUTORISES]
+    })
+}
+
+// Lit et anonymise les fichiers d'une instance, sans DOM : sert à la fenêtre de signalement et à l'envoi
+// automatique. Lève une exception si une étape échoue : l'appelant décide quoi afficher.
+// `pause`, facultative, est attendue entre deux fichiers pendant l'anonymisation.
+async function preparerInstance({ dossierDonnees, instance, consoleTampon = null, instances = [], comptes = [], configClient = null,
+    compte = null, appData = null, urlLauncher = '', versionLauncher = '', pause = null, fs = require('fs'), now = () => Date.now(),
+    systeme = require('os'), env = process.env } = {}) {
+    let liste = Array.isArray(instances) ? instances : []
+    let inv = instance ? await inventaire({ dossierDonnees, instance, consoleTampon, fs, now }) : { fichiers: [], ignores: [], dossierInstance: null }
+    let collecte = await collecter({ inventaire: inv, consoleTampon, fs })
+    let contexte = contexteAnonymisation({
+        comptes, idActif: configClient?.account_selected, appData, dossierDonnees, dossierInstance: inv.dossierInstance,
+        urlLauncher, instances: liste, systeme, env
+    })
+    let bloc = liste.find(element => element?.name === instance) || null
+    let infos = instance ? await collecterInfos({ dossierDonnees, instance, bloc, configClient, compte, versionLauncher, fs }) : null
+    let prepares = pause ? await preparerFichiersParEtapes(collecte, contexte, pause) : preparerFichiers(collecte, contexte)
+    return { instance, prepares, ignores: collecte.ignores, infos, bloc, contexte }
+}
+
+// Construit le rapport gelé à partir des fichiers préparés et des identifiants choisis : fiche technique,
+// plafonnement, compteurs de ce qui a été retiré. Sans DOM.
+function assemblerRapport({ prepares = [], selection = [], infosDonnees = null, contexte = null, description = '', instance = '',
+    bloc = null, versionLauncher = '', origine = 'manuel' } = {}) {
+    contexte = contexte || anonymiseur.creerContexte()
+    let ids = new Set(selection)
+    let texteDescription = String(description ?? '').slice(0, 1000)
+    let descriptionPrete = anonymiseur.anonymiser(texteDescription, contexte, { type: 'description' })
+    let infos = infosDonnees ? preparerInfos(ficheTechnique(infosDonnees, { description: texteDescription }), contexte) : null
+    let choisis = prepares.filter(prepare => ids.has(prepare.fichier.id))
+    let { gardes, retires } = plafonner(choisis.map(prepare => prepare.fichier))
+    let remplacements = anonymiseur.compteursVides()
+    for (let prepare of choisis) if (gardes.includes(prepare.fichier)) anonymiseur.additionnerCompteurs(remplacements, prepare.compteurs)
+    // La description figure dans la fiche : ses remplacements y sont déjà comptés.
+    if (infos) anonymiseur.additionnerCompteurs(remplacements, infos.compteurs)
+    let rapport = construireRapport({
+        launcher: versionLauncher,
+        instance: instance || '',
+        minecraft: bloc?.loader?.minecraft_version || 'inconnu',
+        loader: { type: bloc?.loader?.loader_type || 'inconnu', version: bloc?.loader?.loader_version || 'inconnu' },
+        description: descriptionPrete.texte,
+        fichiers: infos ? [...gardes, infos.fichier] : gardes,
+        remplacements,
+        origine
+    })
+    return { rapport, infos, retires }
+}
+
 function texteAVerifier(rapport) {
     return JSON.stringify([rapport?.description ?? '', ...(rapport?.fichiers ?? []).map(fichier => fichier.contenu)])
 }
@@ -782,6 +879,8 @@ function echec(type, statut = 0) {
 }
 
 // Un seul POST gzip, 30 s au plus (lecture de la réponse comprise), aucune nouvelle tentative automatique.
+// L'origine du rapport est répétée dans l'en-tête X-Itoria-Origine : le serveur choisit ainsi le quota
+// (manuel ou automatique) avant de décompresser, et refuse un envoi dont l'en-tête et le JSON diffèrent.
 async function envoyerRapport(url, rapport, { fetchImpl = require('node-fetch'), delaiMs = DELAI_ENVOI, version = '', autoriserHttp = false } = {}) {
     let protocole
     try {
@@ -793,6 +892,9 @@ async function envoyerRapport(url, rapport, { fetchImpl = require('node-fetch'),
 
     let corps = await compresser(rapport)
     if (corps.length > MAX_CORPS) throw echec('trop-gros')
+    // Même règle que le serveur : un rapport sans champ « origine » est un envoi manuel.
+    let origine = rapport?.origine === undefined ? 'manuel' : rapport.origine
+    if (!ORIGINES.includes(origine)) throw echec('origine')
 
     let minuterie
     let reponse
@@ -808,6 +910,7 @@ async function envoyerRapport(url, rapport, { fetchImpl = require('node-fetch'),
                 headers: {
                     'Content-Type': 'application/gzip',
                     'X-Itoria-Rapport': '1',
+                    'X-Itoria-Origine': origine,
                     'User-Agent': `Itoria-Launcher/${version}`
                 },
                 body: corps
@@ -850,6 +953,8 @@ module.exports = {
     CONSOLE_MAX_OCTETS,
     DELAI_ENVOI,
     IDS,
+    ORIGINES,
+    DOMAINES_AUTORISES,
     CODE_VALIDE,
     RAISONS,
     formaterTaille,
@@ -873,6 +978,10 @@ module.exports = {
     typeCompte,
     libelleFichier,
     preparerFichiers,
+    preparerFichiersParEtapes,
+    contexteAnonymisation,
+    preparerInstance,
+    assemblerRapport,
     preparerInfos,
     plafonner,
     construireRapport,

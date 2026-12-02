@@ -154,5 +154,24 @@
                 <div class="close-all close-btn">Fermer le jeu si le launcher est fermé</div>
             </div>
         </div>
+
+        <div class="titre-tab">Envoi automatique des journaux</div>
+        <div class="settings-elements-box">
+            <div class="setting-text">
+                Le launcher peut envoyer tout seul les journaux du jeu à l'équipe d'Itoria pour l'aider à corriger les bugs du modpack.<br>
+                Avant l'envoi, le launcher retire sur votre ordinateur votre pseudo, vos identifiants, vos jetons, les chemins de vos dossiers, le nom de l'ordinateur, le chat et les adresses IP ; s'il retrouve encore une de ces informations, rien n'est envoyé. Les rapports sont gardés 30 jours et réservés à l'équipe d'Itoria.<br>
+                Certains mods écrivent des noms d'autres joueurs que le launcher ne sait pas toujours reconnaître, et les envois automatiques ne sont pas relus avant de partir.<br>
+                Le bouton « Signaler un problème » de l'accueil reste disponible quel que soit votre choix.
+            </div>
+            <div class="settings-elements content-evenly rapport-auto-box">
+                <div class="rapport-auto-btn" data-choix="jamais" role="button" tabindex="0" aria-pressed="false">Jamais</div>
+                <div class="rapport-auto-btn" data-choix="plantage" role="button" tabindex="0" aria-pressed="false">Après un plantage</div>
+                <div class="rapport-auto-btn" data-choix="toujours" role="button" tabindex="0" aria-pressed="false">Toujours (après chaque partie)</div>
+            </div>
+            <div class="setting-text rapport-auto-etat"></div>
+            <div class="rapport-auto-titre-codes">Derniers rapports envoyés automatiquement</div>
+            <ul class="rapport-auto-codes"></ul>
+            <div class="setting-text rapport-auto-aucun">Aucun envoi automatique pour l'instant.</div>
+        </div>
     </div>
 </div>
