@@ -559,7 +559,8 @@
 }
 
 .mac-java-section.visible {
-    display: block;
+    /* Le titre et la carte deviennent des enfants directs du conteneur : même largeur et même espacement que les autres réglages. */
+    display: contents;
 }
 
 .mac-java-btn {
