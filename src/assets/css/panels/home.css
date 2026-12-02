@@ -555,8 +555,8 @@
     padding: 0 16px;
     border: none;
     border-radius: 12px;
-    background: rgba(14, 14, 18, .5);
-    backdrop-filter: blur(8px);
+    /* Rouge sombre, qui s'éclaircit au survol (demande du 2026-12-02). */
+    background: #6e1414;
     color: #fff;
     font: 600 14px var(--v2-font);
     cursor: pointer;
@@ -564,7 +564,7 @@
 }
 
 .rapport-btn:hover {
-    background: rgba(14, 14, 18, .8);
+    background: #a82323;
 }
 
 /* Bandeau discret apres un plantage */
