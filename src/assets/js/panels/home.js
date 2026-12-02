@@ -2,12 +2,13 @@
  * @author Luuxis
  * Luuxis License v1.0 (voir fichier LICENSE pour les détails en FR/EN)
  */
-import { config, database, logger, changePanel, appdata, setStatus, pkg, popup } from '../utils.js'
+import { config, database, logger, changePanel, appdata, setStatus, pkg, popup, accountSelect, addAccount } from '../utils.js'
 import { escapeHTML, sanitizeHTML, openExternalLink } from '../utils/html.js'
 import FenetreRapport from '../utils/fenetre-rapport.js'
 const { ajouterAuTampon, plantageDepuis } = require('./assets/js/utils/rapport.js')
 
-const { Launch } = require('minecraft-java-core')
+const { Launch, Microsoft } = require('minecraft-java-core')
+const { jetonAExpire, compteAOublier } = require('./assets/js/utils/connexion.js')
 const { preparerLancement, erreurLibFatale } = require('./assets/js/synchro/synchro.js')
 const { choisirInstance, instanceAutorisee } = require('./assets/js/utils/instances.js')
 const { javaIntelSurMac } = require('./assets/js/utils/java.js')
@@ -151,9 +152,8 @@ class Home {
         let configClient = await this.db.readData('configClient')
         let account = await this.db.readData('accounts', configClient?.account_selected)
         if (!account) return
-        document.querySelector('.player-name').textContent = account.name
-        let accountType = account.meta?.type === 'Xbox' ? 'Compte Microsoft' : account.meta?.online === false ? 'Compte local' : 'Compte Minecraft'
-        document.querySelector('.player-account-type').textContent = accountType
+        // Même affichage qu'après une connexion ou un changement de compte (utils.js, accountSelect).
+        await accountSelect(account)
     }
 
     // Une news : titre et auteur en texte brut, contenu nettoyé (mise en forme seulement).
@@ -394,6 +394,26 @@ class Home {
         }
         if (!options && listeRecue) return annuler('Lancement annulé', 'Aucune instance disponible pour ce compte. Aucun fichier n\'a été modifié.')
         if (!options) return annuler('Lancement annulé', 'Serveur injoignable. Aucun fichier n\'a été modifié.')
+        if (!authenticator) return annuler('Lancement annulé', 'Aucun compte choisi. Connectez-vous dans Paramètres > Comptes. Aucun fichier n\'a été modifié.')
+
+        // Compte gardé au démarrage malgré une panne passagère : son jeton a pu expirer. On le renouvelle avant de lancer,
+        // sinon le jeu démarre avec une session invalide et le serveur refuse le joueur.
+        if (jetonAExpire(authenticator)) {
+            let frais
+            try { frais = await new Microsoft(this.config.client_id).refresh(authenticator) }
+            catch (err) { frais = { error: err?.message || String(err), errorType: 'network' } }
+            if (frais?.error) {
+                console.error(`[Account] renouvellement avant lancement : ${frais.errorType || ''} ${frais.error}`)
+                return annuler('Lancement annulé', compteAOublier(frais, 'Xbox')
+                    ? 'Votre connexion Microsoft a expiré. Reconnectez-vous dans Paramètres > Comptes. Aucun fichier n\'a été modifié.'
+                    : 'Impossible de renouveler votre connexion Microsoft. Vérifiez votre connexion à Internet, puis réessayez. Aucun fichier n\'a été modifié.')
+            }
+            frais.ID = authenticator.ID
+            await this.db.updateData('accounts', frais, authenticator.ID)
+            authenticator = frais
+            await addAccount(frais)
+            await accountSelect(frais)
+        }
 
         // Sortie du jeu gardée en mémoire pour un éventuel signalement (jamais écrite sur le disque).
         this.consoleTampon = { instance: options.name, debut: Date.now(), lignes: [], octets: 0 }

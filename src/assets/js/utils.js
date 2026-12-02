@@ -15,6 +15,7 @@ import popup from './utils/popup.js';
 import { skin2D } from './utils/skin.js';
 import slider from './utils/slider.js';
 import { escapeHTML } from './utils/html.js';
+const { typeDeCompte } = require('./assets/js/utils/connexion.js');
 
 async function setBackground(theme) {
     if (typeof theme == 'undefined') {
@@ -52,7 +53,7 @@ async function appdata() {
 
 async function addAccount(data) {
     let skin = false
-    if (data?.profile?.skins[0]?.base64) skin = await new skin2D().creatHeadTexture(data.profile.skins[0].base64);
+    if (data?.profile?.skins?.[0]?.base64) skin = await new skin2D().creatHeadTexture(data.profile.skins[0].base64);
     let div = document.createElement("div");
     div.classList.add("account");
     div.id = data.ID;
@@ -66,21 +67,39 @@ async function addAccount(data) {
             <div class="icon-account-delete delete-profile-icon"></div>
         </div>
     `
+    // Compte déjà affiché (reconnexion, renouvellement) : remplacé à sa place, pour garder l'ordre de la base.
+    let ancien = Array.from(document.querySelectorAll('.accounts-list > .account')).find(element => element.id === `${data.ID}`)
+    if (ancien) { ancien.replaceWith(div); return div }
     return document.querySelector('.accounts-list').appendChild(div);
 }
 
+// Compte choisi : surligné dans les paramètres, pseudo, type et tête affichés sur l'accueil.
 async function accountSelect(data) {
+    if (!data) return
     let account = document.getElementById(`${data.ID}`);
     let activeAccount = document.querySelector('.account-select')
 
-    if (activeAccount) activeAccount.classList.toggle('account-select');
-    account.classList.add('account-select');
-    if (data?.profile?.skins[0]?.base64) headplayer(data.profile.skins[0].base64);
+    if (activeAccount) activeAccount.classList.remove('account-select');
+    if (account) account.classList.add('account-select');
+    afficherJoueur(data)
+    if (data?.profile?.skins?.[0]?.base64) await headplayer(data.profile.skins[0].base64);
+    else document.querySelector('.player-head')?.style.removeProperty('background-image');
+}
+
+// data null : accueil vidé (dernier compte supprimé).
+function afficherJoueur(data) {
+    let nom = document.querySelector('.player-name')
+    let type = document.querySelector('.player-account-type')
+    if (nom) nom.textContent = data?.name || ''
+    if (type) type.textContent = data ? typeDeCompte(data) : ''
 }
 
 async function headplayer(skinBase64) {
     let skin = await new skin2D().creatHeadTexture(skinBase64);
-    document.querySelector(".player-head").style.backgroundImage = `url(${skin})`;
+    let tete = document.querySelector(".player-head")
+    if (!tete) return
+    if (skin) tete.style.backgroundImage = `url(${skin})`;
+    else tete.style.removeProperty('background-image');
 }
 
 // Numéro de la dernière demande : une réponse de ping en retard (instance changée entre-temps) est ignorée.
@@ -130,6 +149,7 @@ export {
     skin2D as skin2D,
     addAccount as addAccount,
     accountSelect as accountSelect,
+    afficherJoueur as afficherJoueur,
     slider as Slider,
     pkg as pkg,
     setStatus as setStatus

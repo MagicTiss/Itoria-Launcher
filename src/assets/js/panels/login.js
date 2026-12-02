@@ -6,6 +6,7 @@ const { AZauth, Mojang } = require('minecraft-java-core');
 const { ipcRenderer } = require('electron');
 
 import { popup, database, changePanel, accountSelect, addAccount, config, setStatus } from '../utils.js';
+const { connexionValide, messageErreurConnexion } = require('./assets/js/utils/connexion.js');
 
 class Login {
     static id = "login";
@@ -34,29 +35,38 @@ class Login {
         let microsoftBtn = document.querySelector('.connect-home');
         loginHome.style.display = 'block';
 
-        microsoftBtn.addEventListener("click", () => {
+        microsoftBtn.addEventListener("click", async () => {
             popupLogin.openPopup({
                 title: 'Connexion',
                 content: 'Veuillez patienter...',
                 color: 'var(--color)'
             });
 
-            ipcRenderer.invoke('Microsoft-window', this.config.client_id).then(async account_connect => {
-                if (account_connect == 'cancel' || !account_connect) {
-                    popupLogin.closePopup();
-                    return;
-                } else {
-                    await this.saveData(account_connect)
-                    popupLogin.closePopup();
-                }
-
-            }).catch(err => {
-                popupLogin.openPopup({
-                    title: 'Erreur',
-                    content: err,
+            let account_connect
+            try {
+                account_connect = await ipcRenderer.invoke('Microsoft-window', this.config.client_id)
+            } catch (err) {
+                // Exception dans la lib (fetch sans try dans getAccount) : en pratique, un problème de réseau.
+                console.error('[Connexion] Microsoft :', err);
+                return popupLogin.openPopup({
+                    title: 'Connexion impossible',
+                    content: messageErreurConnexion({ errorType: 'network' }),
                     options: true
                 });
-            });
+            }
+            if (account_connect == 'cancel' || !account_connect) return popupLogin.closePopup();
+
+            // Compte sans Minecraft, profil Xbox manquant, réseau : la lib renvoie un objet { error }, jamais enregistré.
+            try {
+                if (await this.saveData(account_connect)) popupLogin.closePopup();
+            } catch (err) {
+                console.error('[Connexion] enregistrement :', err);
+                popupLogin.openPopup({
+                    title: 'Erreur',
+                    content: "Le compte n'a pas pu être enregistré. Fermez le launcher, rouvrez-le, puis réessayez.",
+                    options: true
+                });
+            }
         })
     }
 
@@ -98,8 +108,7 @@ class Login {
                 });
                 return;
             }
-            await this.saveData(MojangConnect)
-            popupLogin.closePopup();
+            if (await this.saveData(MojangConnect)) popupLogin.closePopup();
         });
     }
 
@@ -181,19 +190,35 @@ class Login {
                         return;
                     }
 
-                    await this.saveData(AZauthConnect)
-                    PopupLogin.closePopup();
+                    if (await this.saveData(AZauthConnect)) PopupLogin.closePopup();
                 });
             } else if (!AZauthConnect.A2F) {
-                await this.saveData(AZauthConnect)
-                PopupLogin.closePopup();
+                if (await this.saveData(AZauthConnect)) PopupLogin.closePopup();
             }
         });
     }
 
+    // Renvoie true si le compte est enregistré. Sinon, la fenêtre d'erreur reste ouverte et rien n'est écrit.
     async saveData(connectionData) {
+        if (!connexionValide(connectionData)) {
+            console.error('[Connexion] refusée :', connectionData?.errorType, connectionData?.error);
+            new popup().openPopup({
+                title: 'Connexion impossible',
+                content: messageErreurConnexion(connectionData),
+                options: true
+            });
+            return false;
+        }
         let configClient = await this.db.readData('configClient');
-        let account = await this.db.createData('accounts', connectionData)
+        // Même compte connecté une seconde fois : on met à jour l'existant au lieu de créer un doublon.
+        let existant = (await this.db.readAllData('accounts')).find(compte => compte.uuid === connectionData.uuid)
+        let account
+        if (existant) {
+            await this.db.updateData('accounts', connectionData, existant.ID)
+            account = connectionData
+        } else {
+            account = await this.db.createData('accounts', connectionData)
+        }
         let instanceSelect = configClient.instance_select
         // Serveur injoignable : aucune instance à contrôler, le compte est quand même enregistré.
         let instancesList = await config.getInstanceList().catch(() => [])
@@ -205,8 +230,8 @@ class Login {
                 if (whitelist !== account.name) {
                     if (instance.name == instanceSelect) {
                         let newInstanceSelect = instancesList.find(i => i.whitelistActive == false)
-                        configClient.instance_select = newInstanceSelect.name
-                        await setStatus(newInstanceSelect.status)
+                        configClient.instance_select = newInstanceSelect?.name ?? null
+                        if (newInstanceSelect) await setStatus(newInstanceSelect.status)
                     }
                 }
             }
@@ -215,7 +240,10 @@ class Login {
         await this.db.updateData('configClient', configClient);
         await addAccount(account);
         await accountSelect(account);
+        // Le bouton « annuler » ne sert qu'à l'ajout depuis les paramètres : masqué une fois le compte enregistré.
+        document.querySelector('.cancel-home').style.display = 'none'
         changePanel('home');
+        return true;
     }
 }
 export default Login;

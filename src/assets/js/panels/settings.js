@@ -3,10 +3,11 @@
  * Luuxis License v1.0 (voir fichier LICENSE pour les détails en FR/EN)
  */
 
-import { changePanel, accountSelect, database, Slider, config, setStatus, popup, appdata, setBackground } from '../utils.js'
-const { ipcRenderer } = require('electron');
+import { changePanel, accountSelect, afficherJoueur, database, Slider, config, setStatus, popup, appdata, setBackground } from '../utils.js'
+const { ipcRenderer, webUtils } = require('electron');
 const os = require('os');
 const { choixJavaMac, estMacAppleSilicon } = require('./assets/js/utils/java.js');
+const { estExecutableJava } = require('./assets/js/utils/connexion.js');
 
 class Settings {
     static id = "settings";
@@ -53,6 +54,8 @@ class Settings {
             let popupAccount = new popup()
             try {
                 let id = e.target.id
+                // L'id lu dans la page est du texte, la base range des nombres et compare avec === (utils/database.js).
+                let idCompte = Number(id)
                 if (e.target.classList.contains('account')) {
                     popupAccount.openPopup({
                         title: 'Connexion',
@@ -65,7 +68,8 @@ class Settings {
                         return changePanel('login')
                     }
 
-                    let account = await this.db.readData('accounts', id);
+                    let account = await this.db.readData('accounts', idCompte);
+                    if (!account) return;
                     let configClient = await this.setInstance(account);
                     await accountSelect(account);
                     configClient.account_selected = account.ID;
@@ -78,16 +82,25 @@ class Settings {
                         content: 'Veuillez patienter...',
                         color: 'var(--color)'
                     })
-                    await this.db.deleteData('accounts', id);
+                    await this.db.deleteData('accounts', idCompte);
                     let deleteProfile = document.getElementById(`${id}`);
                     let accountListElement = document.querySelector('.accounts-list');
                     accountListElement.removeChild(deleteProfile);
 
-                    if (accountListElement.children.length == 1) return changePanel('login');
+                    // Dernier compte supprimé : plus de compte choisi, accueil vidé, pas de retour possible sans compte.
+                    if (accountListElement.children.length == 1) {
+                        let configClient = await this.db.readData('configClient');
+                        configClient.account_selected = null;
+                        await this.db.updateData('configClient', configClient);
+                        afficherJoueur(null);
+                        document.querySelector('.player-head')?.style.removeProperty('background-image');
+                        document.querySelector('.cancel-home').style.display = 'none';
+                        return changePanel('login');
+                    }
 
                     let configClient = await this.db.readData('configClient');
 
-                    if (configClient.account_selected == id) {
+                    if (configClient.account_selected === idCompte) {
                         let allAccounts = await this.db.readAllData('accounts');
                         configClient.account_selected = allAccounts[0].ID
                         accountSelect(allAccounts[0]);
@@ -116,8 +129,8 @@ class Settings {
                 if (whitelist !== auth.name) {
                     if (instance.name == instanceSelect) {
                         let newInstanceSelect = instancesList.find(i => i.whitelistActive == false)
-                        configClient.instance_select = newInstanceSelect.name
-                        await setStatus(newInstanceSelect.status)
+                        configClient.instance_select = newInstanceSelect?.name ?? null
+                        if (newInstanceSelect) await setStatus(newInstanceSelect.status)
                     }
                 }
             }
@@ -194,29 +207,29 @@ class Settings {
         let javaPathInputFile = document.querySelector(".java-path-input-file");
         javaPathInputTxt.value = javaPath;
 
-        document.querySelector(".java-path-set").addEventListener("click", async () => {
+        // Electron 32 a retiré File.path : le chemin se lit avec webUtils.getPathForFile.
+        // Un seul écouteur « change » : annuler la fenêtre ne laisse plus de minuterie active.
+        javaPathInputFile.addEventListener("change", async () => {
+            let fichier = javaPathInputFile.files?.[0];
+            if (!fichier) return;
+            let chemin = webUtils.getPathForFile(fichier);
+            javaPathInputFile.value = '';
+            if (!estExecutableJava(chemin)) return alert("Le fichier choisi doit s'appeler java ou javaw (java.exe ou javaw.exe sous Windows).");
+            let configClient = await this.db.readData('configClient')
+            javaPathInputTxt.value = chemin;
+            configClient.java_config = { ...configClient.java_config, java_path: chemin }
+            await this.db.updateData('configClient', configClient);
+        });
+
+        document.querySelector(".java-path-set").addEventListener("click", () => {
             javaPathInputFile.value = '';
             javaPathInputFile.click();
-            await new Promise((resolve) => {
-                let interval;
-                interval = setInterval(() => {
-                    if (javaPathInputFile.value != '') resolve(clearInterval(interval));
-                }, 100);
-            });
-
-            if (javaPathInputFile.value.replace(".exe", '').endsWith("java") || javaPathInputFile.value.replace(".exe", '').endsWith("javaw")) {
-                let configClient = await this.db.readData('configClient')
-                let file = javaPathInputFile.files[0].path;
-                javaPathInputTxt.value = file;
-                configClient.java_config.java_path = file
-                await this.db.updateData('configClient', configClient);
-            } else alert("Le nom du fichier doit être java ou javaw");
         });
 
         document.querySelector(".java-path-reset").addEventListener("click", async () => {
             let configClient = await this.db.readData('configClient')
             javaPathInputTxt.value = 'Utiliser la version de java livre avec le launcher';
-            configClient.java_config.java_path = null
+            configClient.java_config = { ...configClient.java_config, java_path: null }
             await this.db.updateData('configClient', configClient);
         });
     }

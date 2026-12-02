@@ -10,6 +10,7 @@ import Settings from './panels/settings.js';
 // import modules
 import { logger, config, changePanel, database, popup, setBackground, accountSelect, addAccount, pkg } from './utils.js';
 const { AZauth, Microsoft, Mojang } = require('minecraft-java-core');
+const { compteAAfficher, compteAOublier } = require('./assets/js/utils/connexion.js');
 
 // libs
 const { ipcRenderer } = require('electron');
@@ -142,118 +143,69 @@ class Launcher {
                     await this.db.deleteData('accounts', account_ID)
                     continue
                 }
-                if (account.meta.type === 'Xbox') {
-                    console.log(`Account Type: ${account.meta.type} | Username: ${account.name}`);
-                    popupRefresh.openPopup({
-                        title: 'Connexion',
-                        content: `Refresh account Type: ${account.meta.type} | Username: ${account.name}`,
-                        color: 'var(--color)',
-                        background: false
-                    });
-
-                    let refresh_accounts = await new Microsoft(this.config.client_id).refresh(account);
-
-                    if (refresh_accounts.error) {
-                        await this.db.deleteData('accounts', account_ID)
-                        if (account_ID == account_selected) {
-                            configClient.account_selected = null
-                            await this.db.updateData('configClient', configClient)
-                        }
-                        console.error(`[Account] ${account.name}: ${refresh_accounts.errorMessage}`);
-                        continue;
-                    }
-
-                    refresh_accounts.ID = account_ID
-                    await this.db.updateData('accounts', refresh_accounts, account_ID)
-                    await addAccount(refresh_accounts)
-                    if (account_ID == account_selected) accountSelect(refresh_accounts)
-                } else if (account.meta.type == 'AZauth') {
-                    console.log(`Account Type: ${account.meta.type} | Username: ${account.name}`);
-                    popupRefresh.openPopup({
-                        title: 'Connexion',
-                        content: `Refresh account Type: ${account.meta.type} | Username: ${account.name}`,
-                        color: 'var(--color)',
-                        background: false
-                    });
-                    let refresh_accounts = await new AZauth(this.config.online).verify(account);
-
-                    if (refresh_accounts.error) {
-                        this.db.deleteData('accounts', account_ID)
-                        if (account_ID == account_selected) {
-                            configClient.account_selected = null
-                            this.db.updateData('configClient', configClient)
-                        }
-                        console.error(`[Account] ${account.name}: ${refresh_accounts.message}`);
-                        continue;
-                    }
-
-                    refresh_accounts.ID = account_ID
-                    this.db.updateData('accounts', refresh_accounts, account_ID)
-                    await addAccount(refresh_accounts)
-                    if (account_ID == account_selected) accountSelect(refresh_accounts)
-                } else if (account.meta.type == 'Mojang') {
-                    console.log(`Account Type: ${account.meta.type} | Username: ${account.name}`);
-                    popupRefresh.openPopup({
-                        title: 'Connexion',
-                        content: `Refresh account Type: ${account.meta.type} | Username: ${account.name}`,
-                        color: 'var(--color)',
-                        background: false
-                    });
-                    if (account.meta.online == false) {
-                        let refresh_accounts = await Mojang.login(account.name);
-
-                        refresh_accounts.ID = account_ID
-                        await addAccount(refresh_accounts)
-                        this.db.updateData('accounts', refresh_accounts, account_ID)
-                        if (account_ID == account_selected) accountSelect(refresh_accounts)
-                        continue;
-                    }
-
-                    let refresh_accounts = await Mojang.refresh(account);
-
-                    if (refresh_accounts.error) {
-                        this.db.deleteData('accounts', account_ID)
-                        if (account_ID == account_selected) {
-                            configClient.account_selected = null
-                            this.db.updateData('configClient', configClient)
-                        }
-                        console.error(`[Account] ${account.name}: ${refresh_accounts.errorMessage}`);
-                        continue;
-                    }
-
-                    refresh_accounts.ID = account_ID
-                    this.db.updateData('accounts', refresh_accounts, account_ID)
-                    await addAccount(refresh_accounts)
-                    if (account_ID == account_selected) accountSelect(refresh_accounts)
-                } else {
+                let type = account.meta?.type
+                if (!['Xbox', 'AZauth', 'Mojang'].includes(type)) {
                     console.error(`[Account] ${account.name}: Account Type Not Found`);
-                    this.db.deleteData('accounts', account_ID)
+                    await this.db.deleteData('accounts', account_ID)
+                    continue
+                }
+                console.log(`Account Type: ${type} | Username: ${account.name}`);
+                popupRefresh.openPopup({
+                    title: 'Connexion',
+                    content: `Refresh account Type: ${type} | Username: ${account.name}`,
+                    color: 'var(--color)',
+                    background: false
+                });
+
+                let refresh_accounts
+                try {
+                    if (type === 'Xbox') refresh_accounts = await new Microsoft(this.config.client_id).refresh(account);
+                    else if (type === 'AZauth') refresh_accounts = await new AZauth(this.config.online).verify(account);
+                    else if (account.meta.online == false) refresh_accounts = await Mojang.login(account.name);
+                    else refresh_accounts = await Mojang.refresh(account);
+                } catch (err) {
+                    // La lib laisse passer certaines exceptions réseau (getAccount, AZauth.verify) : on les traite comme une panne passagère.
+                    refresh_accounts = { error: err?.message || String(err), errorType: 'network' }
+                }
+
+                if (refresh_accounts?.error) {
+                    console.error(`[Account] ${account.name}: ${refresh_accounts.errorType || ''} ${refresh_accounts.error} ${refresh_accounts.message || ''}`);
+                    // Panne passagère (réseau, Xbox, limite de requêtes) : le compte est gardé tel quel, nouvel essai au prochain démarrage.
+                    if (!compteAOublier(refresh_accounts, type)) {
+                        await addAccount(account)
+                        continue
+                    }
+                    await this.db.deleteData('accounts', account_ID)
                     if (account_ID == account_selected) {
                         configClient.account_selected = null
-                        this.db.updateData('configClient', configClient)
+                        await this.db.updateData('configClient', configClient)
                     }
+                    continue;
                 }
+
+                refresh_accounts.ID = account_ID
+                await this.db.updateData('accounts', refresh_accounts, account_ID)
+                await addAccount(refresh_accounts)
             }
 
             accounts = await this.db.readAllData('accounts')
             configClient = await this.db.readData('configClient')
-            account_selected = configClient ? configClient.account_selected : null
 
-            if (!account_selected) {
-                let uuid = accounts[0].ID
-                if (uuid) {
-                    configClient.account_selected = uuid
-                    await this.db.updateData('configClient', configClient)
-                    accountSelect(uuid)
-                }
-            }
-
+            // Plus aucun compte valide : retour à la connexion (avant, accounts[0].ID plantait sur une liste vide).
             if (!accounts.length) {
-                config.account_selected = null
-                await this.db.updateData('configClient', config);
+                configClient.account_selected = null
+                await this.db.updateData('configClient', configClient);
                 popupRefresh.closePopup()
                 return changePanel("login");
             }
+
+            // Compte choisi absent ou supprimé pendant le rafraîchissement : on prend le premier.
+            let compte = compteAAfficher(accounts, configClient.account_selected)
+            if (compte.ID != configClient.account_selected) {
+                configClient.account_selected = compte.ID
+                await this.db.updateData('configClient', configClient)
+            }
+            await accountSelect(compte)
 
             popupRefresh.closePopup()
             changePanel("home");

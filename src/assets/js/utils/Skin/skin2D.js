@@ -5,9 +5,13 @@
 const nodeFetch = require('node-fetch')
 
 export class skin2D {
+    // Renvoie false si l'image est illisible (skin vide quand textures.minecraft.net ne répond pas) : sans l'écouteur
+    // « error », la promesse restait en attente pour toujours et bloquait le choix du compte.
     async creatHeadTexture(data) {
-        let image = await getData(data)
+        let image
+        try { image = await getData(data) } catch (err) { return false }
         return await new Promise((resolve, reject) => {
+            image.addEventListener('error', () => resolve(false));
             image.addEventListener('load', e => {
                 let cvs = document.createElement('canvas');
                 cvs.width = 8;
