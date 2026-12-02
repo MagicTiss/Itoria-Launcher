@@ -404,9 +404,10 @@ class Home {
             catch (err) { frais = { error: err?.message || String(err), errorType: 'network' } }
             if (frais?.error) {
                 console.error(`[Account] renouvellement avant lancement : ${frais.errorType || ''} ${frais.error}`)
-                return annuler('Lancement annulé', compteAOublier(frais, 'Xbox')
-                    ? 'Votre connexion Microsoft a expiré. Reconnectez-vous dans Paramètres > Comptes. Aucun fichier n\'a été modifié.'
-                    : 'Impossible de renouveler votre connexion Microsoft. Vérifiez votre connexion à Internet, puis réessayez. Aucun fichier n\'a été modifié.')
+                // Sans renouvellement, le serveur refuserait la partie : on demande une reconnexion dans tous les cas.
+                return annuler('Reconnexion nécessaire', compteAOublier(frais, 'Xbox')
+                    ? 'Votre connexion Microsoft a expiré. Reconnectez-vous dans Paramètres > Comptes > Ajouter un compte, avec le même compte. Aucun fichier n\'a été modifié.'
+                    : 'Microsoft ne répond pas et votre connexion a expiré : sans reconnexion, le serveur refuserait la partie. Vérifiez votre connexion à Internet, puis reconnectez-vous dans Paramètres > Comptes > Ajouter un compte, avec le même compte. Aucun fichier n\'a été modifié.')
             }
             frais.ID = authenticator.ID
             await this.db.updateData('accounts', frais, authenticator.ID)

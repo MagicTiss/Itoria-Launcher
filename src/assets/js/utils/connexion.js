@@ -30,9 +30,8 @@ function messageErreurConnexion(resultat) {
     return "La connexion a échoué. Réessayez dans quelques instants."
 }
 
-// Au démarrage, un compte dont le renouvellement échoue n'est oublié que si l'échec est définitif.
-// Microsoft : connexion révoquée ou expirée (invalid_grant), ou compte qui ne possède plus Minecraft. Une panne réseau,
-// une erreur Xbox ou une limite de requêtes gardent le compte, pour un nouvel essai au prochain démarrage.
+// Échec définitif d'un renouvellement : connexion révoquée ou expirée (invalid_grant), ou compte qui ne possède plus Minecraft.
+// Pour AZauth et Mojang, toute erreur hors panne réseau.
 function compteAOublier(resultat, typeCompte) {
     if (!resultat?.error) return false
     if (resultat.errorType === 'network') return false
@@ -40,6 +39,19 @@ function compteAOublier(resultat, typeCompte) {
         return resultat.error === 'invalid_grant' || SANS_MINECRAFT.includes(String(resultat.error))
     }
     return true
+}
+
+// Décision au démarrage quand le renouvellement d'un compte échoue (demande de l'utilisateur du 2026-12-02) :
+// - 'oublier' : échec définitif, le compte est retiré ;
+// - 'reconnecter' : Microsoft ne répond pas et le jeton est périmé. Garder le compte ferait partir le jeu avec une
+//   session invalide (connexion au serveur impossible) : le compte est retiré et le joueur doit se reconnecter ;
+// - 'garder' : Microsoft ne répond pas mais le jeton est encore valable, le jeu pourra se connecter au serveur.
+function decisionRenouvellement(resultat, compte, maintenant = Date.now()) {
+    const type = compte?.meta?.type
+    if (!resultat?.error) return 'garder'
+    if (compteAOublier(resultat, type)) return 'oublier'
+    if (type === 'Xbox') return jetonAExpire(compte, maintenant) ? 'reconnecter' : 'garder'
+    return 'garder'
 }
 
 // Jeton Minecraft d'un compte Microsoft périmé (ou à moins d'une minute de l'être) : à renouveler avant de lancer le jeu.
@@ -72,4 +84,4 @@ function estExecutableJava(chemin) {
     return /^javaw?(\.exe)?$/i.test(nom)
 }
 
-module.exports = { connexionValide, messageErreurConnexion, compteAOublier, jetonAExpire, typeDeCompte, compteAAfficher, estExecutableJava }
+module.exports = { connexionValide, messageErreurConnexion, compteAOublier, decisionRenouvellement, jetonAExpire, typeDeCompte, compteAAfficher, estExecutableJava }

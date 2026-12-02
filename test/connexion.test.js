@@ -1,7 +1,7 @@
 // Tests de utils/connexion.js : comptes refusés, messages d'erreur, compte affiché, bouton Java « Changer ».
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { connexionValide, messageErreurConnexion, compteAOublier, jetonAExpire, typeDeCompte, compteAAfficher, estExecutableJava } = require('../src/assets/js/utils/connexion.js')
+const { connexionValide, messageErreurConnexion, compteAOublier, decisionRenouvellement, jetonAExpire, typeDeCompte, compteAAfficher, estExecutableJava } = require('../src/assets/js/utils/connexion.js')
 
 const microsoft = { name: 'Joueur', uuid: 'abc123', access_token: 'x', meta: { type: 'Xbox', online: true } }
 const local = { name: 'Joueur', uuid: 'def456', access_token: 'y', meta: { type: 'Mojang', online: false } }
@@ -52,6 +52,22 @@ test('démarrage : AZauth et Mojang oubliés sur erreur, sauf panne réseau', ()
     assert.equal(compteAOublier({ error: true, message: 'Token invalide' }, 'AZauth'), true)
     assert.equal(compteAOublier({ error: 'x', errorType: 'network' }, 'AZauth'), false)
     assert.equal(compteAOublier({ error: true }, 'Mojang'), true)
+})
+
+test('démarrage : Microsoft ne répond pas → reconnexion si le jeton est périmé, sinon compte gardé', () => {
+    const maintenant = 1_000_000_000
+    const perime = { meta: { type: 'Xbox', access_token_expires_in: maintenant - 1000 } }
+    const valable = { meta: { type: 'Xbox', access_token_expires_in: maintenant + 3_600_000 } }
+    const panne = { error: 'Failed to fetch', errorType: 'network' }
+    assert.equal(decisionRenouvellement(panne, perime, maintenant), 'reconnecter')
+    assert.equal(decisionRenouvellement({ error: 'x', errorType: 'xsts' }, perime, maintenant), 'reconnecter')
+    assert.equal(decisionRenouvellement(panne, valable, maintenant), 'garder')
+    assert.equal(decisionRenouvellement({ error: 'getaddrinfo ENOTFOUND' }, valable, maintenant), 'garder')
+    assert.equal(decisionRenouvellement({ error: 'invalid_grant', errorType: 'oauth2' }, valable, maintenant), 'oublier')
+    assert.equal(decisionRenouvellement({ error: 'NO_MINECRAFT_ENTITLEMENTS', errorType: 'mcStore' }, perime, maintenant), 'oublier')
+    assert.equal(decisionRenouvellement({ ...valable, name: 'J', uuid: 'u' }, perime, maintenant), 'garder')
+    assert.equal(decisionRenouvellement({ error: true }, { meta: { type: 'AZauth' } }, maintenant), 'oublier')
+    assert.equal(decisionRenouvellement(panne, { meta: { type: 'AZauth' } }, maintenant), 'garder')
 })
 
 test('jeton Microsoft à renouveler avant de lancer le jeu', () => {

@@ -55,7 +55,7 @@ Voir aussi [Dépannage : connexion et comptes](./depannage.md#connexion-comptes)
 
 Le launcher se souvient de votre compte. Au démarrage, il renouvelle votre connexion : une fenêtre **Connexion** s'affiche un court instant avec le texte `Refresh account Type: Xbox | Username: <votre pseudo>`. Vous n'avez rien à faire.
 
-Si Microsoft ne répond pas (problème de réseau), le launcher garde votre compte et réessaiera au prochain démarrage. Si la connexion a été révoquée (mot de passe changé, connexion trop ancienne), le launcher oublie ce compte. S'il vous reste un autre compte, il passe dessus ; sinon, il affiche l'écran de connexion : reconnectez-vous.
+Si Microsoft ne répond pas et que votre connexion a expiré, le launcher affiche **Reconnexion nécessaire** et vous demande de vous reconnecter : sans cela, le serveur refuserait la partie. Si la connexion a été révoquée (mot de passe changé, connexion trop ancienne), le launcher oublie aussi ce compte. S'il vous reste un autre compte, il passe dessus ; sinon, il affiche l'écran de connexion : vérifiez Internet, puis reconnectez-vous.
 
 <a id="deuxieme-compte"></a>
 ## 4. Ajouter un deuxième compte

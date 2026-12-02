@@ -10,7 +10,7 @@ import Settings from './panels/settings.js';
 // import modules
 import { logger, config, changePanel, database, popup, setBackground, accountSelect, addAccount, pkg } from './utils.js';
 const { AZauth, Microsoft, Mojang } = require('minecraft-java-core');
-const { compteAAfficher, compteAOublier } = require('./assets/js/utils/connexion.js');
+const { compteAAfficher, decisionRenouvellement } = require('./assets/js/utils/connexion.js');
 
 // libs
 const { ipcRenderer } = require('electron');
@@ -130,11 +130,24 @@ class Launcher {
         }
     }
 
+    // Microsoft n'a pas répondu au démarrage et la connexion avait expiré : on explique pourquoi le compte a disparu.
+    demanderReconnexion(pseudos) {
+        if (!pseudos.length) return
+        new popup().openPopup({
+            title: 'Reconnexion nécessaire',
+            // Pseudos Minecraft : lettres, chiffres et _ seulement ; la popup nettoie de toute façon le HTML.
+            content: `Microsoft n'a pas répondu et la connexion de ${pseudos.join(', ')} avait expiré. Sans reconnexion, le serveur refuserait la partie.<br>Vérifiez votre connexion à Internet, puis reconnectez-vous${document.querySelector('.panel.active')?.classList.contains('login') ? '' : ' dans Paramètres > Comptes > Ajouter un compte'}.`,
+            options: true
+        });
+    }
+
     async startLauncher() {
         let accounts = await this.db.readAllData('accounts')
         let configClient = await this.db.readData('configClient')
         let account_selected = configClient ? configClient.account_selected : null
         let popupRefresh = new popup();
+        // Comptes retirés parce que Microsoft n'a pas répondu avec un jeton périmé : le joueur doit se reconnecter.
+        let aReconnecter = []
 
         if (accounts?.length) {
             for (let account of accounts) {
@@ -170,11 +183,13 @@ class Launcher {
 
                 if (refresh_accounts?.error) {
                     console.error(`[Account] ${account.name}: ${refresh_accounts.errorType || ''} ${refresh_accounts.error} ${refresh_accounts.message || ''}`);
-                    // Panne passagère (réseau, Xbox, limite de requêtes) : le compte est gardé tel quel, nouvel essai au prochain démarrage.
-                    if (!compteAOublier(refresh_accounts, type)) {
+                    let decision = decisionRenouvellement(refresh_accounts, account)
+                    // Jeton encore valable : le jeu pourra se connecter, nouvel essai de renouvellement au prochain démarrage.
+                    if (decision === 'garder') {
                         await addAccount(account)
                         continue
                     }
+                    if (decision === 'reconnecter') aReconnecter.push(account.name)
                     await this.db.deleteData('accounts', account_ID)
                     if (account_ID == account_selected) {
                         configClient.account_selected = null
@@ -196,7 +211,8 @@ class Launcher {
                 configClient.account_selected = null
                 await this.db.updateData('configClient', configClient);
                 popupRefresh.closePopup()
-                return changePanel("login");
+                changePanel("login");
+                return this.demanderReconnexion(aReconnecter)
             }
 
             // Compte choisi absent ou supprimé pendant le rafraîchissement : on prend le premier.
@@ -209,6 +225,7 @@ class Launcher {
 
             popupRefresh.closePopup()
             changePanel("home");
+            this.demanderReconnexion(aReconnecter)
         } else {
             popupRefresh.closePopup()
             changePanel('login');

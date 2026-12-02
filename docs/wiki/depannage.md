@@ -110,7 +110,7 @@ Le compte n'est pas enregistré. Le message explique la cause (compte sans Minec
 
 ### Le launcher me redemande de me connecter
 
-Au démarrage, le launcher renouvelle votre connexion. Si Microsoft ne répond pas, il garde le compte et réessaiera au prochain démarrage. Si la connexion a été révoquée (mot de passe changé, connexion trop ancienne), il oublie le compte. S'il vous reste un autre compte, il passe dessus ; sinon, il affiche l'écran de connexion : reconnectez-vous.
+Au démarrage, le launcher renouvelle votre connexion. Si Microsoft ne répond pas et que votre connexion a expiré, le launcher affiche **Reconnexion nécessaire** et vous demande de vous reconnecter : sans cela, le serveur refuserait la partie. Si la connexion a été révoquée (mot de passe changé, connexion trop ancienne), le launcher oublie aussi ce compte. S'il vous reste un autre compte, il passe dessus ; sinon, il affiche l'écran de connexion : vérifiez Internet, puis reconnectez-vous.
 
 <a id="bloque-refresh"></a>
 ### Le launcher reste bloqué sur « Refresh account … »
@@ -121,7 +121,7 @@ Le renouvellement de la connexion attend une réponse de Microsoft. Si la fenêt
 2. Vérifiez votre connexion à Internet, puis rouvrez-le.
 3. Si l'écran de connexion s'affiche, cliquez sur **Connexion** et reconnectez-vous.
 
-<!-- corrigé le 2026-12-02 : launcher.js ne plante plus quand le seul compte est oublié (liste vide testée avant accounts[0]). Un problème de réseau garde désormais le compte (compteAOublier, utils/connexion.js), vérifié en coupant login.live.com. Reste possible : une attente sans fin si Microsoft accepte la connexion sans répondre (la lib n'a pas de délai). -->
+<!-- corrigé le 2026-12-02 : launcher.js ne plante plus quand le seul compte est oublié (liste vide testée avant accounts[0]). Microsoft injoignable avec un jeton périmé : compte retiré et reconnexion demandée (decisionRenouvellement, utils/connexion.js, demande de l'utilisateur du 2026-12-02) ; jeton encore valable : compte gardé. Vérifié en coupant login.live.com. Reste possible : une attente sans fin si Microsoft accepte la connexion sans répondre (la lib n'a pas de délai). -->
 
 ### En jeu : « Session non valide (essayer de redémarrer le jeu et le Launcher) »
 
@@ -173,8 +173,8 @@ Ces messages s'affichent dans une fenêtre, en rouge, après un clic sur **Jouer
 | Serveur injoignable. Aucun fichier n'a été modifié. | Vérifiez Internet, réessayez plus tard. |
 | Aucune instance disponible pour ce compte. Aucun fichier n'a été modifié. | Aucun jeu n'est ouvert à votre compte. Vérifiez le compte choisi dans **Paramètres > COMPTES**. Pour demander l'accès, écrivez à l'équipe sur le Discord en donnant votre pseudo Minecraft. |
 | Aucun compte choisi. Connectez-vous dans Paramètres > Comptes. | Ouvrez **Paramètres > COMPTES** et ajoutez ou choisissez un compte. |
-| Impossible de renouveler votre connexion Microsoft. Vérifiez votre connexion à Internet, puis réessayez. | Votre connexion Microsoft devait être renouvelée et Microsoft ne répond pas. Vérifiez Internet, puis cliquez de nouveau sur **Jouer**. |
-| Votre connexion Microsoft a expiré. Reconnectez-vous dans Paramètres > Comptes. | Dans **Paramètres > COMPTES**, cliquez sur **Ajouter un compte** et reconnectez-vous avec le même compte : il est mis à jour, pas ajouté en double. |
+| Reconnexion nécessaire : Microsoft ne répond pas et votre connexion a expiré. | Sans reconnexion, le serveur refuserait la partie. Vérifiez Internet, puis dans **Paramètres > COMPTES**, cliquez sur **Ajouter un compte** et reconnectez-vous avec le même compte. |
+| Reconnexion nécessaire : votre connexion Microsoft a expiré. | Dans **Paramètres > COMPTES**, cliquez sur **Ajouter un compte** et reconnectez-vous avec le même compte : il est mis à jour, pas ajouté en double. |
 | Erreur pendant la préparation du lancement. Aucun fichier n'a été modifié. | Réessayez. Si cela recommence à chaque fois, demandez de l'aide sur le [Discord d'Itoria](https://discord.gg/pngTpWrAC9) : vos réglages du launcher sont peut-être abîmés. |
 | Erreur pendant la préparation des fichiers. Aucun fichier n'a été modifié. | Réessayez. Si cela recommence, [signalez le problème](./signaler-un-probleme.md). |
 | Le serveur de fichiers est injoignable, liste de fichiers vide, chemin invalide, sauvegarde impossible, dossier illisible | Voir [Les fichiers du jeu : les protections](./fichiers-du-jeu.md#protections). |
