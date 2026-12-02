@@ -33,19 +33,21 @@ Pour jouer sur Itoria, il faut un **compte Microsoft** qui possède **Minecraft 
 
 **Votre mot de passe est tapé sur la page de Microsoft**, pas dans le launcher. Ne donnez jamais votre mot de passe à quelqu'un, même à un membre de l'équipe.
 
-Une fois connecté, votre tête de joueur apparaît en bas à gauche de l'accueil. Votre pseudo et la mention **Compte Microsoft** s'affichent au **prochain démarrage** du launcher.
-<!-- défaut du code 2.1.0 : le pseudo n'est écrit que par Home.playerInfos(), appelée une seule fois au démarrage ; ni la connexion (login.js saveData) ni le changement de compte (accountSelect) ne la rappellent. Si c'est corrigé, simplifier cette phrase. -->
+Une fois connecté, votre tête de joueur, votre pseudo et la mention **Compte Microsoft** apparaissent en bas à gauche de l'accueil.
 
 ### Si vous fermez la fenêtre de Microsoft
 
 Rien n'est enregistré. Cliquez de nouveau sur **Connexion** pour recommencer.
 
-### Si votre pseudo n'apparaît pas après la connexion
+<a id="connexion-refusee"></a>
+### Si la connexion est refusée
 
-C'est normal juste après la première connexion. Fermez le launcher, puis rouvrez-le : votre pseudo s'affiche.
+Le launcher affiche une fenêtre **Connexion impossible** et n'enregistre pas le compte. Le message dit quoi faire :
 
-S'il manque toujours après ce redémarrage, vérifiez que le compte utilisé possède bien Minecraft Java Edition. Un compte enfant peut aussi demander l'accord d'un parent dans la famille Microsoft.
-<!-- à vérifier : comportement réel avec un compte sans Minecraft ou un compte enfant. Dans login.js, la réponse de minecraft-java-core est enregistrée même quand elle contient une erreur (NO_MINECRAFT_ENTITLEMENTS, erreur xsts…) : aucun message d'erreur n'est affiché, et le compte est supprimé au démarrage suivant. -->
+- **« Ce compte Microsoft ne possède pas Minecraft Java Edition. »** : connectez-vous avec le compte qui a acheté le jeu.
+- **« Microsoft a refusé la connexion à Minecraft. »** : c'est souvent un compte enfant qui demande l'accord d'un parent dans la famille Microsoft, ou un profil Xbox jamais créé. Connectez-vous une fois sur minecraft.net pour terminer la configuration, puis réessayez.
+- **« Impossible de joindre les serveurs de Microsoft. »** : vérifiez votre connexion à Internet, puis réessayez.
+<!-- à vérifier : messages testés en simulant les réponses de minecraft-java-core 4.2.5 (2026-12-02), pas avec un vrai compte sans Minecraft ni un vrai compte enfant. La lib ne lit pas XErr : un compte enfant arrive sans doute en erreur mcLogin, couverte par le même message « Microsoft a refusé… ». -->
 
 Voir aussi [Dépannage : connexion et comptes](./depannage.md#connexion-comptes).
 
@@ -53,7 +55,7 @@ Voir aussi [Dépannage : connexion et comptes](./depannage.md#connexion-comptes)
 
 Le launcher se souvient de votre compte. Au démarrage, il renouvelle votre connexion : une fenêtre **Connexion** s'affiche un court instant avec le texte `Refresh account Type: Xbox | Username: <votre pseudo>`. Vous n'avez rien à faire.
 
-Si la connexion ne peut pas être renouvelée (mot de passe changé, connexion trop ancienne, problème de réseau), le launcher oublie ce compte. S'il n'y avait que ce compte, le launcher peut rester bloqué sur **« Refresh account… »** : fermez-le (touches **Ctrl + W**, ou le bouton de fermeture de la fenêtre), rouvrez-le, puis reconnectez-vous (voir [Dépannage](./depannage.md#bloque-refresh)).
+Si Microsoft ne répond pas (problème de réseau), le launcher garde votre compte et réessaiera au prochain démarrage. Si la connexion a été révoquée (mot de passe changé, connexion trop ancienne), le launcher oublie ce compte. S'il vous reste un autre compte, il passe dessus ; sinon, il affiche l'écran de connexion : reconnectez-vous.
 
 <a id="deuxieme-compte"></a>
 ## 4. Ajouter un deuxième compte
@@ -66,7 +68,7 @@ Vous pouvez enregistrer plusieurs comptes (par exemple pour un frère ou une sœ
 
 Pour changer de compte ou en supprimer un, voir [Les paramètres : Comptes](./parametres.md#comptes).
 
-Après un changement de compte, le pseudo affiché en bas de l'accueil ne change qu'au prochain démarrage du launcher. C'est bien le compte choisi dans les paramètres qui joue.
+Après un changement de compte, le pseudo et la tête affichés en bas de l'accueil changent tout de suite.
 
 ## 5. Jouer sans compte Microsoft ?
 

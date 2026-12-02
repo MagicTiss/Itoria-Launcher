@@ -15,7 +15,7 @@ Il n'y a pas de bouton « Enregistrer » : chaque changement est enregistré tou
 
 L'onglet **COMPTES** (titre **Comptes joueurs**) affiche les comptes enregistrés, avec la tête du joueur, son pseudo et son identifiant.
 
-- **Choisir le compte qui joue** : cliquez sur le compte. Il est mis en valeur, et c'est lui qui sera utilisé au prochain clic sur **Jouer**. Le pseudo affiché en bas de l'accueil ne change qu'au prochain démarrage du launcher.
+- **Choisir le compte qui joue** : cliquez sur le compte. Il est mis en valeur, son pseudo et sa tête s'affichent en bas de l'accueil, et c'est lui qui sera utilisé au prochain clic sur **Jouer**.
 - **Ajouter un compte** : cliquez sur **Ajouter un compte**, puis connectez-vous (voir [Premier lancement : ajouter un deuxième compte](./premier-lancement.md#deuxieme-compte)).
 - **Supprimer un compte** : cliquez sur l'icône de suppression à droite du compte. Si c'était le dernier compte, le launcher affiche l'écran de connexion.
 
@@ -60,11 +60,11 @@ Au tout premier démarrage, le launcher choisit lui-même : 2 Go au minimum et l
 
 Le launcher télécharge lui-même le bon Java pour chaque jeu. Le chemin de son dossier est affiché dans ce bloc. Le champ indique **« Utiliser la version de java livre avec le launcher »**.
 
-- **Changer** : choisir votre propre programme Java. Le fichier doit s'appeler `java` ou `javaw`, sinon le message **« Le nom du fichier doit être java ou javaw »** s'affiche.
+- **Changer** : choisir votre propre programme Java. Le fichier doit s'appeler `java` ou `javaw` (`java.exe` ou `javaw.exe` sous Windows), sinon le message **« Le fichier choisi doit s'appeler java ou javaw »** s'affiche. Le chemin choisi apparaît ensuite dans le champ.
 - **Par defaut** : revenir au Java du launcher.
 
 **Ne changez ce réglage que si l'équipe vous le demande.** Le Java du launcher convient à tous les jeux du serveur.
-<!-- à vérifier : le bouton « Changer » lit File.path (settings.js), propriété retirée depuis Electron 32 ; avec Electron 40, le chemin enregistré risque d'être vide. Tester avant de documenter davantage. -->
+<!-- corrigé le 2026-12-02 : le bouton « Changer » lit le chemin avec webUtils.getPathForFile (Electron 40), vérifié dans le launcher. À vérifier : sous macOS, la fenêtre de choix laisse-t-elle ouvrir le dossier d'un JDK (…/Contents/Home/bin/java) ? -->
 
 <a id="java-mac"></a>
 ### Java sur Mac Apple Silicon

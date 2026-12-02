@@ -104,25 +104,24 @@ Voir [Installer sous macOS : si macOS dit que l'application est endommagée](./i
 
 Rien n'est enregistré. Cliquez de nouveau sur **Connexion**.
 
-### Mon pseudo n'apparaît pas après la connexion
+### « Connexion impossible » après la fenêtre de Microsoft
 
-C'est normal juste après la première connexion, ou après un changement de compte : le pseudo ne s'affiche qu'au démarrage suivant. Fermez le launcher, puis rouvrez-le.
-
-Si le pseudo manque toujours après ce redémarrage, le compte Microsoft utilisé ne possède peut-être pas **Minecraft Java Edition**, ou c'est un compte enfant qui demande l'accord d'un parent. Vérifiez le compte, puis demandez de l'aide sur le [Discord d'Itoria](https://discord.gg/pngTpWrAC9).
-<!-- à vérifier : comportement réel avec un compte sans Minecraft ou un compte enfant (voir le commentaire de premier-lancement.md). Un tel compte est enregistré sans message d'erreur, puis supprimé au démarrage suivant. -->
+Le compte n'est pas enregistré. Le message explique la cause (compte sans Minecraft Java Edition, compte Xbox à configurer, pas de connexion à Internet) : voir [Premier lancement : si la connexion est refusée](./premier-lancement.md#connexion-refusee). Si le problème continue, demandez de l'aide sur le [Discord d'Itoria](https://discord.gg/pngTpWrAC9).
 
 ### Le launcher me redemande de me connecter
 
-Au démarrage, le launcher renouvelle votre connexion. S'il n'y arrive pas (mot de passe changé, connexion trop ancienne, problème de réseau), il oublie le compte. S'il vous reste un autre compte, il passe dessus ; sinon, il peut rester bloqué : voir la question suivante.
+Au démarrage, le launcher renouvelle votre connexion. Si Microsoft ne répond pas, il garde le compte et réessaiera au prochain démarrage. Si la connexion a été révoquée (mot de passe changé, connexion trop ancienne), il oublie le compte. S'il vous reste un autre compte, il passe dessus ; sinon, il affiche l'écran de connexion : reconnectez-vous.
 
 <a id="bloque-refresh"></a>
 ### Le launcher reste bloqué sur « Refresh account … »
 
-1. Fermez le launcher : touches **Ctrl + W**, ou le bouton de fermeture de la fenêtre.
-2. Rouvrez-le. Il affiche l'écran de connexion.
-3. Cliquez sur **Connexion** et reconnectez-vous.
+Le renouvellement de la connexion attend une réponse de Microsoft. Si la fenêtre reste affichée plus d'une minute :
 
-<!-- défaut du code 2.1.0 (launcher.js) : quand le renouvellement échoue pour le seul compte enregistré, account_selected est remis à null, puis accounts[0].ID est lu sur une liste vide avant le test !accounts.length : l'écran de connexion ne s'affiche pas et la fenêtre « Refresh account… » reste ouverte. Un simple problème de réseau vers Microsoft (errorType 'network') suffit à faire oublier le compte. -->
+1. Fermez le launcher : touches **Ctrl + W**, ou le bouton de fermeture de la fenêtre.
+2. Vérifiez votre connexion à Internet, puis rouvrez-le.
+3. Si l'écran de connexion s'affiche, cliquez sur **Connexion** et reconnectez-vous.
+
+<!-- corrigé le 2026-12-02 : launcher.js ne plante plus quand le seul compte est oublié (liste vide testée avant accounts[0]). Un problème de réseau garde désormais le compte (compteAOublier, utils/connexion.js), vérifié en coupant login.live.com. Reste possible : une attente sans fin si Microsoft accepte la connexion sans répondre (la lib n'a pas de délai). -->
 
 ### En jeu : « Session non valide (essayer de redémarrer le jeu et le Launcher) »
 
@@ -173,11 +172,12 @@ Ces messages s'affichent dans une fenêtre, en rouge, après un clic sur **Jouer
 | --- | --- |
 | Serveur injoignable. Aucun fichier n'a été modifié. | Vérifiez Internet, réessayez plus tard. |
 | Aucune instance disponible pour ce compte. Aucun fichier n'a été modifié. | Aucun jeu n'est ouvert à votre compte. Vérifiez le compte choisi dans **Paramètres > COMPTES**. Pour demander l'accès, écrivez à l'équipe sur le Discord en donnant votre pseudo Minecraft. |
+| Aucun compte choisi. Connectez-vous dans Paramètres > Comptes. | Ouvrez **Paramètres > COMPTES** et ajoutez ou choisissez un compte. |
+| Impossible de renouveler votre connexion Microsoft. Vérifiez votre connexion à Internet, puis réessayez. | Votre connexion Microsoft devait être renouvelée et Microsoft ne répond pas. Vérifiez Internet, puis cliquez de nouveau sur **Jouer**. |
+| Votre connexion Microsoft a expiré. Reconnectez-vous dans Paramètres > Comptes. | Dans **Paramètres > COMPTES**, cliquez sur **Ajouter un compte** et reconnectez-vous avec le même compte : il est mis à jour, pas ajouté en double. |
 | Erreur pendant la préparation du lancement. Aucun fichier n'a été modifié. | Réessayez. Si cela recommence à chaque fois, demandez de l'aide sur le [Discord d'Itoria](https://discord.gg/pngTpWrAC9) : vos réglages du launcher sont peut-être abîmés. |
 | Erreur pendant la préparation des fichiers. Aucun fichier n'a été modifié. | Réessayez. Si cela recommence, [signalez le problème](./signaler-un-probleme.md). |
 | Le serveur de fichiers est injoignable, liste de fichiers vide, chemin invalide, sauvegarde impossible, dossier illisible | Voir [Les fichiers du jeu : les protections](./fichiers-du-jeu.md#protections). |
-
-<!-- à vérifier (déduit du code, non reproduit) : un compte dont la connexion renvoie une erreur (NO_MINECRAFT_ENTITLEMENTS, erreur xsts d'un compte enfant…) est enregistré tel quel (login.js ne teste pas .error). Au démarrage suivant, launcher.js le supprime sans remettre account_selected à null ; s'il était le seul compte, launcher.js exécute updateData('configClient', config) avec le module config au lieu de configClient. Les réglages deviennent {account_selected: null, ID: 1} et ne sont pas recréés (initConfigClient ne les crée que s'ils manquent) : chaque clic sur Jouer échoue alors dans optionsLancement (configClient.launcher_config indéfini) avec « Erreur pendant la préparation du lancement. ». Réessayer ou se reconnecter n'y change rien ; il faudrait supprimer le dossier du launcher. Défauts à corriger : launcher.js doit écrire configClient, login.js doit refuser une réponse qui contient error. -->
 
 ### Erreur de téléchargement : « Un fichier n'a pas pu être téléchargé (…). Le lancement continue. »
 
