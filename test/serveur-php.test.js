@@ -38,6 +38,9 @@ function rapportValide(extra = {}) {
     }
 }
 
+// Windows n'a pas de droits POSIX (stat renvoie 0o666) : le serveur tourne sous Linux, ces contrôles n'ont de sens qu'ailleurs.
+const POSIX = process.platform !== 'win32'
+
 test('33. php -l sur les deux fichiers PHP', { skip: !PHP && 'php introuvable' }, () => {
     for (let fichier of [INDEX, OUTIL]) {
         let resultat = spawnSync('php', ['-l', fichier], { encoding: 'utf8' })
@@ -83,7 +86,7 @@ test('34. Point d\'envoi : méthode, type, taille, validation, limites, stockage
     assert.match(code, /^ITO-[2-9A-HJKMNP-Z]{6}$/)
     assert.match(expire, /^\d{4}-\d{2}-\d{2}$/)
     let fichier = path.join(stockage, `${code}.txt.gz`)
-    assert.equal((await fsp.stat(fichier)).mode & 0o777, 0o600)
+    if (POSIX) assert.equal((await fsp.stat(fichier)).mode & 0o777, 0o600)
     let texte = zlib.gunzipSync(await fsp.readFile(fichier)).toString('utf8')
     assert.ok(!texte.includes('127.0.0.1') && !texte.includes('test-ua'))
     assert.ok(!texte.includes(jwt))
@@ -183,7 +186,7 @@ test('34 bis. Purge sans nouvel envoi, quota libéré, outil : périmés jamais 
     t.after(() => fsp.rm(dossier, { recursive: true, force: true }))
     let extrait = outil(dernier, '--extraire', dossier)
     assert.equal(extrait.status, 0, extrait.stderr)
-    assert.equal((await fsp.stat(path.join(dossier, `${dernier}.txt`))).mode & 0o777, 0o600)
+    if (POSIX) assert.equal((await fsp.stat(path.join(dossier, `${dernier}.txt`))).mode & 0o777, 0o600)
     // --supprimer met à jour la taille tenue pour le quota
     assert.equal(outil(dernier, '--supprimer', '--oui').status, 0)
     assert.equal(JSON.parse(fs.readFileSync(path.join(stockage, 'limites', 'taille.json'), 'utf8')).octets, 0)
