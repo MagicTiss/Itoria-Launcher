@@ -122,6 +122,8 @@ kill %1; rm -r ~/essai-rapports
 
 ## Lire les rapports
 
+Dans le conteneur `web`, on est connecté en root et `sudo` n'existe pas : remplacer `sudo -u www-data` par `runuser -u www-data --` (par exemple `runuser -u www-data -- php /var/www/rapports-itoria-outils/rapports.php`). Ne jamais lancer l'outil directement en root : un fichier réécrit (`index.jsonl`) appartiendrait à root et PHP-FPM ne pourrait plus y écrire.
+
 Chemins absolus : les commandes marchent depuis n'importe quel dossier.
 
 ```sh
