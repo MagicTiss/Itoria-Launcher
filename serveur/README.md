@@ -42,13 +42,15 @@ Les envois manuels et automatiques ont des compteurs distincts, dans des fichier
 
 ## Dépôt
 
-1. Dossier des rapports, propriété de l'utilisateur d'Apache (le seul dossier où il peut écrire) :
+*Serveur en place (relevé du 2026-12-13) : nginx + PHP-FPM 8.4 dans le conteneur `web`, derrière le proxy BunkerWeb, racine `/var/www/launcherFiles`. PHP tourne en `www-data`.*
+
+1. Dossier des rapports, propriété de l'utilisateur de PHP-FPM, `www-data` (le seul dossier où il peut écrire) :
    ```sh
    sudo install -d -o www-data -g www-data -m 700 /var/www/rapports-itoria/limites
    sudo chown www-data:www-data /var/www/rapports-itoria
    sudo chmod 700 /var/www/rapports-itoria
    ```
-2. Point d'envoi, propriété de root : Apache le lit et l'exécute mais ne peut ni le modifier ni ajouter un
+2. Point d'envoi, propriété de root : PHP-FPM le lit et l'exécute mais ne peut ni le modifier ni ajouter un
    fichier `.php` à côté.
    ```sh
    sudo install -d -o root -g root -m 755 /var/www/launcherFiles/rapport
@@ -65,8 +67,9 @@ Les envois manuels et automatiques ont des compteurs distincts, dans des fichier
    ```
 5. Vérifications :
    - `php -l /var/www/launcherFiles/rapport/index.php` et `php -l /var/www/rapports-itoria-outils/rapports.php` ;
-   - `DirectoryIndex` contient `index.php` (déjà le cas pour `/config`) ;
-   - `php -i | grep -E 'post_max_size|open_basedir'` : `post_max_size` d'au moins 2M ; si `open_basedir` est réglé, il doit inclure `/var/www/rapports-itoria` *(à vérifier)* ;
+   - la directive nginx `index` contient `index.php` (déjà le cas : `index index.php index.json`) ;
+   - nginx accepte un corps de 2 Mo : `client_max_body_size 2m;` dans le bloc `server` du site (1 Mo par défaut, ajouté le 2026-12-13), puis `nginx -t` et rechargement ;
+   - `grep -E 'post_max_size|open_basedir' /etc/php/8.4/fpm/php.ini` (et non `php -i`, qui lit la configuration de la ligne de commande) : `post_max_size` d'au moins 2M (8M en place) ; si `open_basedir` est réglé, il doit inclure `/var/www/rapports-itoria` (pas réglé en place) ;
    - extensions `zlib` et `json` présentes (`php -m`).
 6. Essais depuis votre poste (dans le dossier `serveur/` du dépôt) :
    ```sh
@@ -88,11 +91,13 @@ Les envois manuels et automatiques ont des compteurs distincts, dans des fichier
    Puis, sur le serveur, `sudo -u www-data php /var/www/rapports-itoria-outils/rapports.php` doit montrer les deux rapports avec `manuel` et `auto-plantage` dans la colonne « Origine ». Attention : l'ancien `index.php` ignore le champ `origine` et répond 201 lui aussi. La colonne « Origine », la ligne `Origine :` du rapport et le 400 du dernier essai prouvent que le nouveau fichier est bien déposé (ce dernier essai compte pour une requête illisible, sur 10 par heure).
    Pour voir les quotas séparés : renvoyer `exemple-auto.json.gz` **avec** l'en-tête `X-Itoria-Origine: auto-plantage` trois fois de plus (le 4e envoi automatique de l'heure reçoit 429), le renvoyer encore autant de fois que voulu (429 à chaque fois), puis `exemple.json.gz` une fois (201 : le quota manuel n'a pas bougé et les refus automatiques ne le bloquent pas).
    La barre oblique finale de `/rapport/` est obligatoire : sans elle, le serveur répond 301 vers `http://` et le POST devient un GET.
-7. Proxy inverse (un proxy termine TLS devant Apache) :
+7. Proxy inverse (BunkerWeb termine TLS devant nginx) :
    - si l'essai 201 renvoie 413, ou si un pare-feu applicatif bloque le corps binaire, autoriser jusqu'à 2 Mo pour `/rapport/` sur le proxy ;
-   - Apache voit probablement l'adresse du proxy dans `REMOTE_ADDR` : la limite « par source » devient alors globale. Pour le vérifier : envoyer 5 rapports d'essai depuis une connexion (fibre), puis 1 depuis une autre (partage 4G). Si ce dernier reçoit 429, Apache ne voit que le proxy. Si c'est le proxy, mettre son adresse dans `PROXIES_DE_CONFIANCE` en tête de `index.php` : la vraie source est alors lue dans le dernier élément de `X-Forwarded-For` ;
+   - si nginx ne voyait que l'adresse du proxy dans `REMOTE_ADDR`, la limite « par source » deviendrait globale ; il faudrait alors mettre l'adresse du proxy dans `PROXIES_DE_CONFIANCE` en tête de `index.php` (la vraie source est lue dans le dernier élément de `X-Forwarded-For`). En place (2026-12-13) : nginx voit déjà la vraie adresse des joueurs grâce à son réglage `real_ip`, `PROXIES_DE_CONFIANCE` reste vide ;
    - le proxy doit laisser passer l'en-tête `X-Itoria-Origine` (comme `X-Itoria-Rapport`) : sinon chaque envoi automatique reçoit 400 et compte comme requête illisible. L'essai `exemple-auto.json.gz` avec l'en-tête (201 attendu) le vérifie ;
-   - le proxy garde ses propres journaux d'accès : la fenêtre du launcher promet seulement que l'IP n'est pas dans le rapport.
+   - le proxy garde ses propres journaux d'accès : la fenêtre du launcher promet seulement que l'IP n'est pas dans le rapport ;
+   - BunkerWeb remplace le corps des réponses d'erreur (400, 405, 413, 429, 503…) par sa propre page HTML : sans conséquence, le launcher ne lit que le code de réponse ;
+   - BunkerWeb bannit une adresse qui cumule des réponses d'erreur en peu de temps, sur tous les sites : ne pas enchaîner les essais de quotas de l'étape 6 depuis la maison.
 8. Supprimer les rapports d'essai (voir plus bas).
 
 **À faire avant de fusionner la branche du launcher dans `master`** : sans ce dépôt et l'essai 201 réussi, les joueurs verraient « Réponse inattendue du serveur (erreur 404) ».
